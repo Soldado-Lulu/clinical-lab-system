@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+:root {
+  --paper-width: 216mm;
+  --paper-height: 165mm;
+}
+
+/* Hoja de vista previa en pantalla (escala fiel a Medio Oficio) */
+.print-sheet {
+  width: var(--paper-width);
+  min-height: var(--paper-height);
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.18);
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8mm 10mm;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.exam-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px dashed #cbd5e1;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.exam-input:focus {
+  border-bottom-color: #0284c7;
+  background: #f0f9ff;
+}
+
+.exam-textarea {
+  width: 100%;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: #0f172a;
+  outline: none;
+  resize: vertical;
+}
+
+.exam-textarea:focus {
+  border-color: #0284c7;
+  background: #f0f9ff;
+}
+
+/* Reglas exactas para impresión en MEDIO OFICIO */
+@media print {
+  @page {
+    size: 216mm 165mm;
+    margin: 5mm;
+  }
+
+  body.print-portrait {
+    --paper-width: 165mm;
+    --paper-height: 216mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    width: 100% !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .exam-input {
+    border-bottom-color: transparent !important;
+    background: transparent !important;
+    padding: 1px 2px !important;
+  }
+
+  .exam-textarea {
+    border-color: transparent !important;
+    background: transparent !important;
+    resize: none !important;
+    overflow: hidden !important;
+  }
+}

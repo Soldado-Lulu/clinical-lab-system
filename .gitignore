@@ -1,0 +1,24 @@
+# Dependencias
+node_modules/
+
+# Compilados
+dist/
+server/dist/
+client/dist/
+*.tsbuildinfo
+
+# Base de datos local con datos de pacientes (NO subir a repositorio público)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+*.db
+*.sqlite
+*.sqlite3
+
+# Entorno y logs
+.env
+.env.local
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Iniciar Backend (API)",
+      "type": "shell",
+      "command": "npm --prefix server run dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Iniciar Frontend (Web/UI)",
+      "type": "shell",
+      "command": "npm --prefix client run dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Migrar BD desde C# (BDLaboratorio.db)",
+      "type": "shell",
+      "command": "npm --prefix server run migrate",
+      "problemMatcher": []
+    }
+  ]
+}

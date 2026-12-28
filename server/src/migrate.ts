@@ -1,0 +1,254 @@
+import { DatabaseSync } from 'node:sqlite';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db, initSchema } from './db.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const LEGACY_DB_PATH = path.resolve(__dirname, '../../../prueba/prueba/prueba/BDLaboratorio.db');
+
+const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
+const n = (v: unknown): number => {
+  const parsed = Number(v);
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 0;
+};
+
+function runMigration() {
+  console.log('Iniciando migración desde:', LEGACY_DB_PATH);
+  initSchema();
+
+  const legacy = new DatabaseSync(LEGACY_DB_PATH, { readOnly: true });
+
+  db.exec('BEGIN TRANSACTION');
+  try {
+    // 1. Pacientes
+    const pacientes = legacy.prepare('SELECT * FROM Paciente ORDER BY IdPaciente ASC').all() as Record<string, unknown>[];
+    const insertPaciente = db.prepare(`
+      INSERT OR REPLACE INTO pacientes
+      (id, laboratorio_id, codigo, nombre, apellido, apellido_m, edad, telefono, medico, fecha, cuenta, porcentaje, saldo_medico, saldo_lab, activo)
+      VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `);
+
+    const validIds = new Set<number>();
+    for (const p of pacientes) {
+      const id = Number(p.IdPaciente);
+      validIds.add(id);
+      insertPaciente.run(
+        id,
+        s(p.Codigo),
+        s(p.Nombre),
+        s(p.Apellido),
+        s(p.ApellidoM),
+        s(p.Edad),
+        s(p.Telefono),
+        s(p.Medico),
+        s(p.Fecha),
+        n(p.Cuenta),
+        n(p.Porcentaje),
+        n(p.SaldoMedico),
+        n(p.SaldoLab)
+      );
+    }
+    console.log(`✔ Pacientes migrados: ${pacientes.length}`);
+
+    // 2. Orina
+    const orinas = legacy.prepare('SELECT * FROM Orina ORDER BY Id ASC').all() as Record<string, unknown>[];
+    const insOrina = db.prepare(`
+      INSERT OR REPLACE INTO examen_orina
+      (paciente_id, aspecto, color, olor, densidad, reaccion, glucosa, bilirrubina, cetonas, sangre, proteina, urobilinogeno, nitrito,
+       leucocitos_quimico, eritrocitos, leucocitos_sedimento, ced, celulas_redondas, flora, piocitos, cristales, cilindros, embarazo, otros, observaciones)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cOrina = 0;
+    for (const r of orinas) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insOrina.run(
+        pid, s(r.Aspecto), s(r.Color), s(r.Olor), s(r.Densidad), s(r.Reaccion),
+        s(r.Glucosa), s(r.Bilirrubina), s(r.Cetonas), s(r.Sangre), s(r.Proteina),
+        s(r.Urobiliogeno), s(r.Nitrito), s(r.Leucocito1), s(r.Eritrocito), s(r.Leucocito2),
+        s(r.CED), s(r.Redonda), s(r.Flora), s(r.Piocito), s(r.Cristale), s(r.Cilindro),
+        s(r.Embarazo), s(r.Otros), s(r.Observaciones)
+      );
+      cOrina++;
+    }
+    console.log(`✔ Orina migrados: ${cOrina}`);
+
+    // 3. Hematologia
+    const hemos = legacy.prepare('SELECT * FROM Hematologia ORDER BY IdHemograma ASC').all() as Record<string, unknown>[];
+    const insHemo = db.prepare(`
+      INSERT OR REPLACE INTO examen_hemograma
+      (paciente_id, eritrocitos, leucocitos, hemoglobina, hematocrito, plaquetas, reticulocitos, vcm,
+       mielocitos, metamielocitos, cayados, segmentados, linfocitos, monocitos, eosinofilos, basofilos,
+       ves1, ves2, ik, grupo_sanguineo, factor_rh, tiempo_sangria, tiempo_coagulacion, tiempo_protrombina,
+       porcentaje_actividad, aptt, isi, inr, serie_roja, serie_blanca)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cHemo = 0;
+    for (const r of hemos) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insHemo.run(
+        pid, s(r.Eritrocitos), s(r.Leucocitos), s(r.Hemoglobina), s(r.Hematocrito), s(r.Plaquetas),
+        s(r.Reticulocitos), s(r.Vcm), s(r.Mielocitos), s(r.Melamielocitos), s(r.Cayados),
+        s(r.Segmentados), s(r.Linfocitos), s(r.Monocitos), s(r.Eosinofilos), s(r.Basofilos),
+        s(r.VES1), s(r.VES2), s(r.Ik), s(r.GrupoSanguineo), s(r.Factor), s(r.TiempoSangria),
+        s(r.TiempoCoagulacion), s(r.TiempoProtrombina), s(r.PorcentajeActividad), s(r.Aptt),
+        s(r.Isi), s(r.Inr), s(r.SerieRoja), s(r.SerieBlanca)
+      );
+      cHemo++;
+    }
+    console.log(`✔ Hematología migrados: ${cHemo}`);
+
+    // 4. Quimica
+    const quimicas = legacy.prepare('SELECT * FROM Quimica ORDER BY IdQuimica ASC').all() as Record<string, unknown>[];
+    const insQuim = db.prepare(`
+      INSERT OR REPLACE INTO examen_quimica
+      (paciente_id, glucosa, urea, creatinina, bun, acido_urico, colesterol, hdl, ldl, trigliceridos,
+       bilirrubina_total, bilirrubina_directa, bilirrubina_indirecta, got, gpt, fosfatasa_alcalina, amilasa,
+       proteinas_totales, albumina, globulina, relacion_ag, fosfatasa_acida, fosfatasa_acida_prostatica,
+       ckmb, cpk, hemoglobina_glicosilada, sodio, potasio, cloro, calcio)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cQuim = 0;
+    for (const r of quimicas) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insQuim.run(
+        pid, s(r.Glucosa), s(r.Urea), s(r.Creatina), s(r.BUN), s(r.Urico), s(r.Colesterol),
+        s(r.HDL), s(r.LDL), s(r.Triglicerido), s(r.Bilirrubina || r.Total), s(r.Directa), s(r.Indirecta),
+        s(r.GOT), s(r.GPT), s(r.FosfatasaAlcalina), s(r.Amilasa), s(r.Proteina), s(r.Albumina),
+        s(r.Globulina), s(r.Relacion), s(r.FofatasaAcida), s(r.FosfatasaAcidaProtastica),
+        s(r.CKMB), s(r.CPK), s(r.Hemogloblina), s(r.Sodio), s(r.Potasio), s(r.Cloro), s(r.Calcio)
+      );
+      cQuim++;
+    }
+    console.log(`✔ Química migrados: ${cQuim}`);
+
+    // 5. Serologia
+    const seros = legacy.prepare('SELECT * FROM Serologia ORDER BY IdSerologia ASC').all() as Record<string, unknown>[];
+    const insSero = db.prepare(`
+      INSERT OR REPLACE INTO examen_serologia
+      (paciente_id, reaccion,
+       campo11, campo12, campo13, campo14, campo15,
+       campo21, campo22, campo23, campo24, campo25,
+       campo31, campo32, campo33, campo34, campo35,
+       campo41, campo42, campo43, campo44, campo45, observaciones)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cSero = 0;
+    for (const r of seros) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insSero.run(
+        pid, s(r.Reaccion),
+        s(r.Campo11), s(r.Campo12), s(r.Campo13), s(r.Campo14), s(r.Campo15),
+        s(r.Campo21), s(r.Campo22), s(r.Campo23), s(r.Campo24), s(r.Campo25),
+        s(r.Campo31), s(r.Campo32), s(r.Campo33), s(r.Campo34), s(r.Campo35),
+        s(r.Campo41), s(r.Campo42), s(r.Campo43), s(r.Campo44), s(r.Campo45),
+        s(r.Observaciones)
+      );
+      cSero++;
+    }
+    console.log(`✔ Serología migrados: ${cSero}`);
+
+    // 6. HCG
+    const hcgs = legacy.prepare('SELECT * FROM HCG ORDER BY Id ASC').all() as Record<string, unknown>[];
+    const insHcg = db.prepare('INSERT OR REPLACE INTO examen_hcg (paciente_id, muestra, resultado) VALUES (?, ?, ?)');
+    let cHcg = 0;
+    for (const r of hcgs) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insHcg.run(pid, s(r.Muestra), s(r.Resultado));
+      cHcg++;
+    }
+    console.log(`✔ HCG migrados: ${cHcg}`);
+
+    // 7. Copros
+    const copros = legacy.prepare('SELECT * FROM Copros ORDER BY Id ASC').all() as Record<string, unknown>[];
+    const insCopros = db.prepare('INSERT OR REPLACE INTO examen_copros (paciente_id, consistencia, color, examen_microscopico, observaciones) VALUES (?, ?, ?, ?, ?)');
+    let cCopros = 0;
+    for (const r of copros) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insCopros.run(pid, s(r.Consistencia), s(r.Color), s(r.ExamenM), s(r.Observaciones));
+      cCopros++;
+    }
+    console.log(`✔ Copros migrados: ${cCopros}`);
+
+    // 8. Microbiologia
+    const micros = legacy.prepare('SELECT * FROM Microbiologia ORDER BY IdMicrobiologia ASC').all() as Record<string, unknown>[];
+    const insMicro = db.prepare(`
+      INSERT OR REPLACE INTO examen_microbiologia
+      (paciente_id, muestra, gram, m1, m2, m3, cultivo, colonia, identificacion, sensibles, resistentes, nota)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cMicro = 0;
+    for (const r of micros) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insMicro.run(
+        pid, s(r.Muestra), s(r.Gram), s(r.M1), s(r.M2), s(r.M3),
+        s(r.Cultivo), s(r.Colonia), s(r.Identificacion), s(r.Sensible), s(r.Resistentes), s(r.Nota)
+      );
+      cMicro++;
+    }
+    console.log(`✔ Microbiología migrados: ${cMicro}`);
+
+    // 9. Varios
+    const varios = legacy.prepare('SELECT * FROM Varios ORDER BY IdVarios ASC').all() as Record<string, unknown>[];
+    const insVarios = db.prepare(`
+      INSERT OR REPLACE INTO examen_varios
+      (paciente_id, muestra, examen, datos, valores_referencia, resultado_paciente, otros)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cVarios = 0;
+    for (const r of varios) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insVarios.run(pid, s(r.Muestra), s(r.Examen), s(r.Datos), s(r.Valores), s(r.Paciente), s(r.Otros));
+      cVarios++;
+    }
+    console.log(`✔ Varios migrados: ${cVarios}`);
+
+    // 10. Blanco
+    const blancos = legacy.prepare('SELECT * FROM Blanco ORDER BY Id ASC').all() as Record<string, unknown>[];
+    const insBlanco = db.prepare(`
+      INSERT OR REPLACE INTO examen_blanco
+      (paciente_id, muestra, examen, datos, valores_referencia, resultado_paciente, otros)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    let cBlanco = 0;
+    for (const r of blancos) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insBlanco.run(pid, s(r.Muestra), s(r.Examen), s(r.Datos), s(r.Valores), s(r.Paciente), s(r.Otros));
+      cBlanco++;
+    }
+    console.log(`✔ Blanco migrados: ${cBlanco}`);
+
+    // 11. Sobre
+    const sobres = legacy.prepare('SELECT * FROM Sobre ORDER BY IdSobre ASC').all() as Record<string, unknown>[];
+    const insSobre = db.prepare('INSERT OR REPLACE INTO examen_sobre (paciente_id, presente, paciente_texto) VALUES (?, ?, ?)');
+    let cSobre = 0;
+    for (const r of sobres) {
+      const pid = Number(r.IdPaciente);
+      if (!validIds.has(pid)) continue;
+      insSobre.run(pid, s(r.Presente), s(r.Paciente));
+      cSobre++;
+    }
+    console.log(`✔ Sobre migrados: ${cSobre}`);
+
+    db.exec('COMMIT');
+    console.log('\n✅ Migración completada con éxito. Base original intacta.');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    console.error('❌ Error durante la migración:', err);
+    process.exit(1);
+  } finally {
+    legacy.close();
+  }
+}
+
+runMigration();
