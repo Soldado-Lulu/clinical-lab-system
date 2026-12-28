@@ -130,9 +130,12 @@ export function ExamFormWrapper({
     }
   };
 
+  const widthMm = lab.orientacion === 'portrait' ? Math.min(lab.papel_ancho_mm, lab.papel_alto_mm) : Math.max(lab.papel_ancho_mm, lab.papel_alto_mm);
+  const heightMm = lab.orientacion === 'portrait' ? Math.max(lab.papel_ancho_mm, lab.papel_alto_mm) : Math.min(lab.papel_ancho_mm, lab.papel_alto_mm);
+
   const sheetStyle: React.CSSProperties = {
-    ['--paper-width' as string]: `${lab.orientacion === 'portrait' ? lab.papel_alto_mm : lab.papel_ancho_mm}mm`,
-    ['--paper-height' as string]: `${lab.orientacion === 'portrait' ? lab.papel_ancho_mm : lab.papel_alto_mm}mm`,
+    ['--paper-width' as string]: `${widthMm}mm`,
+    ['--paper-height' as string]: `${heightMm}mm`,
   };
 
   return (

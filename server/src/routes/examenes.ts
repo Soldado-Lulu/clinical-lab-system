@@ -32,7 +32,7 @@ const EXAM_TABLES: Record<string, { table: string; columns: string[] }> = {
       'got', 'gpt', 'fosfatasa_alcalina', 'amilasa',
       'proteinas_totales', 'albumina', 'globulina', 'relacion_ag',
       'fosfatasa_acida', 'fosfatasa_acida_prostatica',
-      'ckmb', 'cpk', 'hemoglobina_glicosilada',
+      'ckmb', 'cpk', 'hemoglobina_glicosilada', 'lipasa',
       'sodio', 'potasio', 'cloro', 'calcio',
     ],
   },

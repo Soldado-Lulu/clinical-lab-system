@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --paper-width: 216mm;
-  --paper-height: 165mm;
+  --paper-width: 165mm;
+  --paper-height: 216mm;
 }
 
-/* Hoja de vista previa en pantalla (escala fiel a Medio Oficio) */
+/* Hoja de vista previa en pantalla (escala fiel a Medio Oficio Vertical 165 x 216 mm) */
 .print-sheet {
   width: var(--paper-width);
   min-height: var(--paper-height);
@@ -14,18 +14,24 @@
   box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.18);
   border: 1px solid #cbd5e1;
   border-radius: 6px;
-  padding: 8mm 10mm;
+  padding: 6mm 8mm;
   margin: 0 auto;
   box-sizing: border-box;
+}
+
+.exam-box {
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 6px 10px;
 }
 
 .exam-input {
   width: 100%;
   border: none;
-  border-bottom: 1px dashed #cbd5e1;
+  border-bottom: 1px dotted #64748b;
   background: transparent;
-  padding: 2px 4px;
-  font-size: 12px;
+  padding: 1px 4px;
+  font-size: 11px;
   color: #0f172a;
   outline: none;
   transition: border-color 0.15s, background-color 0.15s;
@@ -38,11 +44,11 @@
 
 .exam-textarea {
   width: 100%;
-  border: 1px solid #e2e8f0;
+  border: 1px solid #cbd5e1;
   border-radius: 4px;
   background: transparent;
   padding: 4px 6px;
-  font-size: 12px;
+  font-size: 11px;
   color: #0f172a;
   outline: none;
   resize: vertical;
@@ -53,16 +59,11 @@
   background: #f0f9ff;
 }
 
-/* Reglas exactas para impresión en MEDIO OFICIO */
+/* Reglas exactas para impresión en MEDIO OFICIO VERTICAL (165mm x 216mm) */
 @media print {
   @page {
-    size: 216mm 165mm;
-    margin: 5mm;
-  }
-
-  body.print-portrait {
-    --paper-width: 165mm;
-    --paper-height: 216mm;
+    size: 165mm 216mm;
+    margin: 4mm;
   }
 
   html,
@@ -89,9 +90,8 @@
   }
 
   .exam-input {
-    border-bottom-color: transparent !important;
     background: transparent !important;
-    padding: 1px 2px !important;
+    padding: 0 2px !important;
   }
 
   .exam-textarea {

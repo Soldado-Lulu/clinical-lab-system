@@ -89,11 +89,16 @@ function runMigration() {
     for (const r of hemos) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
+      // Corrección de columnas cruzadas en C# (Hemograma.cs):
+      // textBasofilos guardaba VES 1ra hora, textVCM guardaba VES 2da hora y lblIK guardaba el Índice de Katz en VES1
+      const realVes1 = s(r.Basofilos);
+      const realVes2 = s(r.Vcm);
+      const realIk = s(r.VES1) || s(r.Ik);
       insHemo.run(
         pid, s(r.Eritrocitos), s(r.Leucocitos), s(r.Hemoglobina), s(r.Hematocrito), s(r.Plaquetas),
-        s(r.Reticulocitos), s(r.Vcm), s(r.Mielocitos), s(r.Melamielocitos), s(r.Cayados),
-        s(r.Segmentados), s(r.Linfocitos), s(r.Monocitos), s(r.Eosinofilos), s(r.Basofilos),
-        s(r.VES1), s(r.VES2), s(r.Ik), s(r.GrupoSanguineo), s(r.Factor), s(r.TiempoSangria),
+        s(r.Reticulocitos), '', s(r.Mielocitos), s(r.Melamielocitos), s(r.Cayados),
+        s(r.Segmentados), s(r.Linfocitos), s(r.Monocitos), s(r.Eosinofilos), '',
+        realVes1, realVes2, realIk, s(r.GrupoSanguineo), s(r.Factor), s(r.TiempoSangria),
         s(r.TiempoCoagulacion), s(r.TiempoProtrombina), s(r.PorcentajeActividad), s(r.Aptt),
         s(r.Isi), s(r.Inr), s(r.SerieRoja), s(r.SerieBlanca)
       );
@@ -188,9 +193,11 @@ function runMigration() {
     for (const r of micros) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
+      // Corrección de columnas cruzadas en C# (Micro.cs):
+      // txtMuestra se guardaba en Gram, txtGram en Muestra, txtCultivo en M3 y txtM3 en Cultivo
       insMicro.run(
-        pid, s(r.Muestra), s(r.Gram), s(r.M1), s(r.M2), s(r.M3),
-        s(r.Cultivo), s(r.Colonia), s(r.Identificacion), s(r.Sensible), s(r.Resistentes), s(r.Nota)
+        pid, s(r.Gram), s(r.Muestra), s(r.M1), s(r.M2), s(r.Cultivo),
+        s(r.M3), s(r.Colonia), s(r.Identificacion), s(r.Sensible), s(r.Resistentes), s(r.Nota)
       );
       cMicro++;
     }

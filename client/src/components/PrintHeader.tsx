@@ -15,20 +15,23 @@ function formatDate(iso: string): string {
 }
 
 export function PrintHeader({ lab, paciente, tituloExamen, hidePatientMeta = false }: Props) {
-  const hoy = new Date().toLocaleDateString('es-BO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
   const nombreCompleto = [paciente.nombre, paciente.apellido, paciente.apellido_m]
     .filter(Boolean)
     .join(' ');
 
   return (
-    <div className="mb-3">
-      {/* Cabecera del Laboratorio */}
-      <div className="flex items-center justify-between border-b-2 border-sky-800 pb-2">
-        <div className="flex items-center gap-3">
+    <div className="mb-2.5">
+      {/* Cabecera estilo Laboratorio Clínico Israel */}
+      <div className="flex items-center justify-between pb-1.5">
+        <div className="text-center flex-1 pr-2">
+          <h1 className="text-base font-extrabold tracking-wide text-slate-900 leading-tight uppercase">
+            {lab.nombre}
+          </h1>
+          <p className="text-[10px] font-semibold text-slate-700 mt-0.5">{lab.direccion}</p>
+          <p className="text-[10px] font-semibold text-slate-700">{lab.telefonos}</p>
+          <p className="text-[10px] font-semibold text-slate-700">{lab.ciudad}</p>
+        </div>
+        <div className="shrink-0 rounded-xl border border-slate-700 p-1 bg-white">
           <img
             src="/logo.png"
             alt="Logo Laboratorio"
@@ -37,51 +40,54 @@ export function PrintHeader({ lab, paciente, tituloExamen, hidePatientMeta = fal
               (e.currentTarget as HTMLImageElement).style.display = 'none';
             }}
           />
-          <div>
-            <h1 className="text-lg font-extrabold tracking-wide text-sky-900 leading-tight">
-              {lab.nombre}
-            </h1>
-            {lab.subtitulo && (
-              <p className="text-[11px] font-medium text-sky-700">{lab.subtitulo}</p>
-            )}
-            <p className="text-[10px] text-slate-600 mt-0.5">
-              {[lab.direccion, lab.telefonos, lab.ciudad].filter(Boolean).join(' • ')}
-            </p>
-          </div>
-        </div>
-        <div className="text-right">
-          <span className="inline-block rounded bg-sky-900 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-            {tituloExamen}
-          </span>
-          <p className="mt-1 text-[10px] text-slate-500">Impresión: {hoy}</p>
         </div>
       </div>
 
-      {/* Datos del Paciente */}
+      {/* Recuadros redondeados de Paciente y Código (fiel a las imágenes) */}
       {!hidePatientMeta && (
-        <div className="mt-2 grid grid-cols-12 gap-x-3 gap-y-1 rounded border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-[11px]">
-          <div className="col-span-6">
-            <span className="font-semibold text-slate-500">Paciente: </span>
-            <span className="font-bold text-slate-900 uppercase">{nombreCompleto}</span>
+        <div className="mt-1 grid grid-cols-12 gap-2 text-[11px]">
+          <div className="col-span-9 exam-box grid grid-cols-12 gap-x-2 gap-y-0.5 py-1.5">
+            <div className="col-span-8 truncate">
+              <span className="font-semibold text-slate-700">Nombre del paciente: </span>
+              <span className="font-bold text-slate-900 uppercase border-b border-dotted border-slate-500 pb-0.5">
+                {nombreCompleto}
+              </span>
+            </div>
+            <div className="col-span-4 truncate">
+              <span className="font-semibold text-slate-700">Fecha: </span>
+              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
+                {formatDate(paciente.fecha)}
+              </span>
+            </div>
+            <div className="col-span-8 truncate">
+              <span className="font-semibold text-slate-700">Médico Solicitante: </span>
+              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
+                {paciente.medico || 'Particular'}
+              </span>
+            </div>
+            <div className="col-span-4 truncate">
+              <span className="font-semibold text-slate-700">Edad: </span>
+              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
+                {paciente.edad || '—'}
+              </span>
+            </div>
           </div>
-          <div className="col-span-2">
-            <span className="font-semibold text-slate-500">Edad: </span>
-            <span className="font-semibold text-slate-900">{paciente.edad || '—'}</span>
-          </div>
-          <div className="col-span-2">
-            <span className="font-semibold text-slate-500">Código: </span>
-            <span className="font-semibold text-slate-900">{paciente.codigo || `#${paciente.id}`}</span>
-          </div>
-          <div className="col-span-2 text-right">
-            <span className="font-semibold text-slate-500">Fecha: </span>
-            <span className="font-semibold text-slate-900">{formatDate(paciente.fecha)}</span>
-          </div>
-          <div className="col-span-12">
-            <span className="font-semibold text-slate-500">Médico Solicitante: </span>
-            <span className="font-semibold text-slate-900">{paciente.medico || 'Particular'}</span>
+
+          <div className="col-span-3 exam-box flex items-center justify-center">
+            <span className="font-semibold text-slate-700 mr-1.5">Cod.</span>
+            <span className="text-sm font-extrabold text-slate-900">
+              {paciente.codigo || paciente.id}
+            </span>
           </div>
         </div>
       )}
+
+      {/* Título centrado y subrayado del examen */}
+      <div className="mt-2 text-center">
+        <span className="inline-block border-b border-slate-900 px-3 text-xs font-extrabold uppercase tracking-wider text-slate-900">
+          {tituloExamen}
+        </span>
+      </div>
     </div>
   );
 }

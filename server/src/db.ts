@@ -25,19 +25,19 @@ export function initSchema(): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS laboratorios (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nombre TEXT NOT NULL DEFAULT 'LABORATORIO CLÍNICO',
+      nombre TEXT NOT NULL DEFAULT 'LABORATORIO CLÍNICO "ISRAEL"',
       subtitulo TEXT DEFAULT 'Análisis Clínicos y Bacteriológicos',
       direccion TEXT DEFAULT 'Av. Aroma Nº 383 esq. 25 de Mayo',
-      telefonos TEXT DEFAULT 'Cel. 62608447 - Cel. 70374276',
+      telefonos TEXT DEFAULT 'Telf. 4252474 • Emergencias: 4245537 • Cel. 62608447 / 70374276',
       ciudad TEXT DEFAULT 'Cochabamba - Bolivia',
-      papel_ancho_mm REAL NOT NULL DEFAULT 216,
-      papel_alto_mm REAL NOT NULL DEFAULT 165,
-      orientacion TEXT NOT NULL DEFAULT 'landscape',
+      papel_ancho_mm REAL NOT NULL DEFAULT 165,
+      papel_alto_mm REAL NOT NULL DEFAULT 216,
+      orientacion TEXT NOT NULL DEFAULT 'portrait',
       moneda TEXT NOT NULL DEFAULT 'Bs.'
     );
 
     INSERT INTO laboratorios (id, nombre, subtitulo, direccion, telefonos, ciudad, papel_ancho_mm, papel_alto_mm, orientacion, moneda)
-    SELECT 1, 'LABORATORIO CLÍNICO', 'Análisis Clínicos y Bacteriológicos', 'Av. Aroma Nº 383 esq. 25 de Mayo', 'Cel. 62608447 - Cel. 70374276', 'Cochabamba - Bolivia', 216, 165, 'landscape', 'Bs.'
+    SELECT 1, 'LABORATORIO CLÍNICO "ISRAEL"', 'Análisis Clínicos y Bacteriológicos', 'Av. Aroma Nº 383 esq. 25 de Mayo', 'Telf. 4252474 • Emergencias: 4245537 • Cel. 62608447 / 70374276', 'Cochabamba - Bolivia', 165, 216, 'portrait', 'Bs.'
     WHERE NOT EXISTS (SELECT 1 FROM laboratorios WHERE id = 1);
 
     CREATE TABLE IF NOT EXISTS pacientes (
@@ -164,6 +164,7 @@ export function initSchema(): void {
       ckmb TEXT DEFAULT '',
       cpk TEXT DEFAULT '',
       hemoglobina_glicosilada TEXT DEFAULT '',
+      lipasa TEXT DEFAULT '',
       sodio TEXT DEFAULT '',
       potasio TEXT DEFAULT '',
       cloro TEXT DEFAULT '',
@@ -265,6 +266,12 @@ export function initSchema(): void {
       FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE CASCADE
     );
   `);
+
+  // Migración incremental segura para bases ya existentes
+  const quimCols = db.prepare('PRAGMA table_info(examen_quimica)').all() as { name: string }[];
+  if (!quimCols.some((c) => c.name === 'lipasa')) {
+    db.exec("ALTER TABLE examen_quimica ADD COLUMN lipasa TEXT DEFAULT ''");
+  }
 }
 
 initSchema();
