@@ -1,12 +1,25 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db, initSchema } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LEGACY_DB_PATH = path.resolve(__dirname, '../../../prueba/prueba/prueba/BDLaboratorio.db');
+const CANDIDATE_PATHS = [
+  process.argv[2],
+  process.env.LEGACY_DB_PATH,
+  path.resolve(__dirname, '../../../BDLaboratorio (1).db'),
+  path.resolve(__dirname, '../../../prueba/prueba/prueba/BDLaboratorio.db'),
+].filter((p): p is string => Boolean(p));
+
+const RESOLVED_LEGACY_DB_PATH = CANDIDATE_PATHS.find((p) => fs.existsSync(p));
+if (!RESOLVED_LEGACY_DB_PATH) {
+  console.error('❌ No se encontró ninguna base de datos origen:', CANDIDATE_PATHS);
+  process.exit(1);
+}
+const LEGACY_DB_PATH: string = RESOLVED_LEGACY_DB_PATH;
 
 const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
 const n = (v: unknown): number => {
@@ -22,6 +35,21 @@ function runMigration() {
 
   db.exec('BEGIN TRANSACTION');
   try {
+    // Limpiar tablas destino para garantizar sincronización exacta con la BD actualizada
+    db.exec(`
+      DELETE FROM examen_orina;
+      DELETE FROM examen_hemograma;
+      DELETE FROM examen_quimica;
+      DELETE FROM examen_serologia;
+      DELETE FROM examen_hcg;
+      DELETE FROM examen_copros;
+      DELETE FROM examen_microbiologia;
+      DELETE FROM examen_varios;
+      DELETE FROM examen_blanco;
+      DELETE FROM examen_sobre;
+      DELETE FROM pacientes;
+    `);
+
     // 1. Pacientes
     const pacientes = legacy.prepare('SELECT * FROM Paciente ORDER BY IdPaciente ASC').all() as Record<string, unknown>[];
     const insertPaciente = db.prepare(`
