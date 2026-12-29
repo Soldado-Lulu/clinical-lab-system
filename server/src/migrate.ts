@@ -92,12 +92,21 @@ function runMigration() {
     for (const r of orinas) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
+      // Mapeo 100% verificado contra Orina.Designer.cs y capturas reales:
+      // Cristale -> flora | Cilindro -> piocitos | Embarazo -> cristales | Otros -> cilindros
+      // Observaciones -> embarazo | Flora -> otros | Piocito -> observaciones
       insOrina.run(
         pid, s(r.Aspecto), s(r.Color), s(r.Olor), s(r.Densidad), s(r.Reaccion),
         s(r.Glucosa), s(r.Bilirrubina), s(r.Cetonas), s(r.Sangre), s(r.Proteina),
         s(r.Urobiliogeno), s(r.Nitrito), s(r.Leucocito1), s(r.Eritrocito), s(r.Leucocito2),
-        s(r.CED), s(r.Redonda), s(r.Flora), s(r.Piocito), s(r.Cristale), s(r.Cilindro),
-        s(r.Embarazo), s(r.Otros), s(r.Observaciones)
+        s(r.CED), s(r.Redonda),
+        s(r.Cristale),      // flora
+        s(r.Cilindro),      // piocitos
+        s(r.Embarazo),      // cristales
+        s(r.Otros),         // cilindros
+        s(r.Observaciones), // embarazo
+        s(r.Flora),         // otros
+        s(r.Piocito)        // observaciones
       );
       cOrina++;
     }
