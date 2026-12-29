@@ -174,32 +174,59 @@ function runMigration() {
     }
     console.log(`✔ Hematología migrados: ${cHemo}`);
 
-    // 4. Quimica
+    // 4. Quimica (mapeo 100% verificado contra Quimica.Designer.cs y registros reales)
     const quimicas = legacy.prepare('SELECT * FROM Quimica ORDER BY IdQuimica ASC').all() as Record<string, unknown>[];
     const insQuim = db.prepare(`
       INSERT OR REPLACE INTO examen_quimica
-      (paciente_id, glucosa, urea, creatinina, bun, acido_urico, colesterol, hdl, ldl, trigliceridos,
+      (paciente_id, glucosa, urea, creatinina, bun, acido_urico, colesterol, hdl, ldl, vldl, trigliceridos,
        bilirrubina_total, bilirrubina_directa, bilirrubina_indirecta, got, gpt, fosfatasa_alcalina, amilasa,
        proteinas_totales, albumina, globulina, relacion_ag, fosfatasa_acida, fosfatasa_acida_prostatica,
-       ckmb, cpk, hemoglobina_glicosilada, sodio, potasio, cloro, calcio)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ckmb, cpk, hemoglobina_glicosilada, lipasa, sodio, potasio, cloro, calcio)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     let cQuim = 0;
     for (const r of quimicas) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
       insQuim.run(
-        pid, s(r.Glucosa), s(r.Urea), s(r.Creatina), s(r.BUN), s(r.Urico), s(r.Colesterol),
-        s(r.HDL), s(r.LDL), s(r.Triglicerido), s(r.Bilirrubina || r.Total), s(r.Directa), s(r.Indirecta),
-        s(r.GOT), s(r.GPT), s(r.FosfatasaAlcalina), s(r.Amilasa), s(r.Proteina), s(r.Albumina),
-        s(r.Globulina), s(r.Relacion), s(r.FofatasaAcida), s(r.FosfatasaAcidaProtastica),
-        s(r.CKMB), s(r.CPK), s(r.Hemogloblina), s(r.Sodio), s(r.Potasio), s(r.Cloro), s(r.Calcio)
+        pid,
+        s(r.Glucosa),                   // glucosa
+        s(r.Urea),                      // urea
+        s(r.Creatina),                  // creatinina
+        s(r.BUN),                       // bun
+        s(r.Proteina),                  // acido_urico (UI: Ac. Urico -> Proteina)
+        s(r.Urico),                     // colesterol (UI: Colesterol Total -> Urico)
+        s(r.Bilirrubina),               // hdl (UI: HDL -> Bilirrubina)
+        s(r.Directa),                   // ldl (UI: LDL -> Directa)
+        s(r.Amilasa),                   // vldl (UI: VLDL - C -> Amilasa)
+        s(r.Triglicerido),              // trigliceridos
+        s(r.Albumina),                  // bilirrubina_total (UI: Bilirrubina T -> Albumina)
+        s(r.Globulina),                 // bilirrubina_directa (UI: Directa -> Globulina)
+        s(r.Indirecta),                 // bilirrubina_indirecta
+        s(r.GOT),                       // got
+        s(r.GPT),                       // gpt
+        s(r.FosfatasaAlcalina),         // fosfatasa_alcalina
+        s(r.CKMB),                      // amilasa (UI: Amilasa -> CKMB)
+        s(r.CPK),                       // proteinas_totales (UI: Proteinas Totales -> CPK)
+        s(r.Colesterol),                // albumina (UI: Albumina -> Colesterol)
+        '',                             // globulina
+        s(r.LDL),                       // relacion_ag (UI: Relación A/G -> LDL)
+        s(r.FofatasaAcida),             // fosfatasa_acida
+        s(r.FosfatasaAcidaProtastica),  // fosfatasa_acida_prostatica
+        '',                             // ckmb
+        '',                             // cpk
+        s(r.Hemogloblina),              // hemoglobina_glicosilada
+        '',                             // lipasa
+        s(r.Sodio),                     // sodio
+        s(r.Potasio),                   // potasio
+        s(r.Cloro),                     // cloro
+        s(r.Calcio)                     // calcio
       );
       cQuim++;
     }
     console.log(`✔ Química migrados: ${cQuim}`);
 
-    // 5. Serologia
+    // 5. Serologia (matriz 4x5 reordenada según coordenadas exactas de Serologia.Designer.cs)
     const seros = legacy.prepare('SELECT * FROM Serologia ORDER BY IdSerologia ASC').all() as Record<string, unknown>[];
     const insSero = db.prepare(`
       INSERT OR REPLACE INTO examen_serologia
@@ -216,10 +243,14 @@ function runMigration() {
       if (!validIds.has(pid)) continue;
       insSero.run(
         pid, s(r.Reaccion),
-        s(r.Campo11), s(r.Campo12), s(r.Campo13), s(r.Campo14), s(r.Campo15),
-        s(r.Campo21), s(r.Campo22), s(r.Campo23), s(r.Campo24), s(r.Campo25),
-        s(r.Campo31), s(r.Campo32), s(r.Campo33), s(r.Campo34), s(r.Campo35),
-        s(r.Campo41), s(r.Campo42), s(r.Campo43), s(r.Campo44), s(r.Campo45),
+        // Fila 1 (Typhi O): 1:20, 1:40, 1:80, 1:160, 1:320
+        s(r.Campo11), s(r.Campo21), s(r.Campo31), s(r.Campo41), s(r.Campo12),
+        // Fila 2 (Typhi H): 1:20, 1:40, 1:80, 1:160, 1:320
+        s(r.Campo22), s(r.Campo32), s(r.Campo42), s(r.Campo13), s(r.Campo23),
+        // Fila 3 (Paratyphi A): 1:20, 1:40, 1:80, 1:160, 1:320
+        s(r.Campo33), s(r.Campo43), s(r.Campo14), s(r.Campo24), s(r.Campo34),
+        // Fila 4 (Paratyphi B): 1:20, 1:40, 1:80, 1:160, 1:320
+        s(r.Campo44), s(r.Campo15), s(r.Campo25), s(r.Campo35), s(r.Campo45),
         s(r.Observaciones)
       );
       cSero++;
@@ -238,19 +269,19 @@ function runMigration() {
     }
     console.log(`✔ HCG migrados: ${cHcg}`);
 
-    // 7. Copros
+    // 7. Copros (Color y Consistencia estaban intercambiados en Copros.Designer.cs)
     const copros = legacy.prepare('SELECT * FROM Copros ORDER BY Id ASC').all() as Record<string, unknown>[];
     const insCopros = db.prepare('INSERT OR REPLACE INTO examen_copros (paciente_id, consistencia, color, examen_microscopico, observaciones) VALUES (?, ?, ?, ?, ?)');
     let cCopros = 0;
     for (const r of copros) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
-      insCopros.run(pid, s(r.Consistencia), s(r.Color), s(r.ExamenM), s(r.Observaciones));
+      insCopros.run(pid, s(r.Color), s(r.Consistencia), s(r.ExamenM), s(r.Observaciones));
       cCopros++;
     }
     console.log(`✔ Copros migrados: ${cCopros}`);
 
-    // 8. Microbiologia
+    // 8. Microbiologia (Gram->muestra, Muestra->gram, Cultivo->m1, M1->m2, M2->m3, M3->cultivo)
     const micros = legacy.prepare('SELECT * FROM Microbiologia ORDER BY IdMicrobiologia ASC').all() as Record<string, unknown>[];
     const insMicro = db.prepare(`
       INSERT OR REPLACE INTO examen_microbiologia
@@ -261,11 +292,19 @@ function runMigration() {
     for (const r of micros) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
-      // Corrección de columnas cruzadas en C# (Micro.cs):
-      // txtMuestra se guardaba en Gram, txtGram en Muestra, txtCultivo en M3 y txtM3 en Cultivo
       insMicro.run(
-        pid, s(r.Gram), s(r.Muestra), s(r.M1), s(r.M2), s(r.Cultivo),
-        s(r.M3), s(r.Colonia), s(r.Identificacion), s(r.Sensible), s(r.Resistentes), s(r.Nota)
+        pid,
+        s(r.Gram),           // muestra
+        s(r.Muestra),        // gram
+        s(r.Cultivo),        // m1 (1ra Muestra)
+        s(r.M1),             // m2 (2da Muestra)
+        s(r.M2),             // m3 (3ra Muestra)
+        s(r.M3),             // cultivo
+        s(r.Colonia),
+        s(r.Identificacion),
+        s(r.Sensible),
+        s(r.Resistentes),
+        s(r.Nota)
       );
       cMicro++;
     }

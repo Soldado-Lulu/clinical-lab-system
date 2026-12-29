@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
-  UserPlus,
   FlaskConical,
   FileSpreadsheet,
   Settings,
@@ -9,69 +8,90 @@ import {
 import { api } from './api';
 import type { ExamType, LaboratorioConfig, Paciente } from './types';
 import { DashboardPage } from './pages/DashboardPage';
-import { RegistroPage } from './pages/RegistroPage';
 import { ExamenesPage } from './pages/ExamenesPage';
 import { ReportesPage } from './pages/ReportesPage';
 import { ConfiguracionPage } from './pages/ConfiguracionPage';
 
-type View = 'dashboard' | 'registro' | 'examenes' | 'reportes' | 'config';
+type View = 'examenes' | 'dashboard' | 'reportes' | 'config';
 
 const DEFAULT_LAB: LaboratorioConfig = {
   id: 1,
-  nombre: 'LABORATORIO CLÍNICO',
+  nombre: 'LABORATORIO CLÍNICO "ISRAEL"',
   subtitulo: 'Análisis Clínicos y Bacteriológicos',
   direccion: 'Av. Aroma Nº 383 esq. 25 de Mayo',
-  telefonos: 'Cel. 62608447 - Cel. 70374276',
+  telefonos: 'Telf. 4252474 • Emergencias: 4245537 • Cel. 62608447 / 70374276',
   ciudad: 'Cochabamba - Bolivia',
-  papel_ancho_mm: 216,
-  papel_alto_mm: 165,
-  orientacion: 'landscape',
+  papel_ancho_mm: 165,
+  papel_alto_mm: 216,
+  orientacion: 'portrait',
   moneda: 'Bs.',
 };
 
+function createEmptyPaciente(): Paciente {
+  return {
+    id: 0,
+    codigo: '',
+    nombre: '',
+    apellido: '',
+    apellido_m: '',
+    edad: '',
+    telefono: '',
+    medico: '',
+    fecha: new Date().toISOString().slice(0, 10),
+    cuenta: 0,
+    porcentaje: 0,
+    saldo_medico: 0,
+    saldo_lab: 0,
+  };
+}
+
 export default function App() {
-  const [view, setView] = useState<View>('dashboard');
+  // Inicia directamente en la interfaz de Exámenes (sin pantalla separada de registro)
+  const [view, setView] = useState<View>('examenes');
   const [lab, setLab] = useState<LaboratorioConfig>(DEFAULT_LAB);
-  const [activePaciente, setActivePaciente] = useState<Paciente | null>(null);
-  const [editingPaciente, setEditingPaciente] = useState<Paciente | null>(null);
+  const [activePaciente, setActivePaciente] = useState<Paciente>(createEmptyPaciente);
   const [activeExam, setActiveExam] = useState<ExamType>('orina');
 
   useEffect(() => {
     api.getLaboratorio().then(setLab).catch(() => {});
   }, []);
 
-  const refreshActivePaciente = async (id: number) => {
-    const updated = await api.getPaciente(id);
-    setActivePaciente(updated);
+  const loadPatientById = async (id: number) => {
+    const full = await api.getPaciente(id);
+    setActivePaciente(full);
   };
 
   const handleOpenPaciente = async (paciente: Paciente, exam: ExamType = 'orina') => {
-    const full = await api.getPaciente(paciente.id);
-    setActivePaciente(full);
+    await loadPatientById(paciente.id);
     setActiveExam(exam);
     setView('examenes');
   };
 
-  const handlePacienteSaved = async (paciente: Paciente) => {
-    setEditingPaciente(null);
-    const full = await api.getPaciente(paciente.id);
-    setActivePaciente(full);
-    setActiveExam('orina');
+  const handleStartNewPatient = () => {
+    setActivePaciente(createEmptyPaciente());
     setView('examenes');
   };
 
-  const navItems: { id: View; label: string; icon: typeof LayoutDashboard; disabled?: boolean }[] = [
-    { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
-    { id: 'registro', label: 'Nuevo Paciente', icon: UserPlus },
-    { id: 'examenes', label: 'Exámenes', icon: FlaskConical, disabled: !activePaciente },
+  const handleChangePaciente = (patch: Partial<Paciente>) => {
+    setActivePaciente((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handlePatientPersisted = async (saved: Paciente) => {
+    const full = await api.getPaciente(saved.id);
+    setActivePaciente(full);
+  };
+
+  const navItems: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
+    { id: 'examenes', label: 'Exámenes', icon: FlaskConical },
     { id: 'reportes', label: 'Historial / Reportes', icon: FileSpreadsheet },
+    { id: 'dashboard', label: 'Resumen', icon: LayoutDashboard },
     { id: 'config', label: 'Configuración', icon: Settings },
   ];
 
   return (
     <div className="flex min-h-screen bg-slate-100">
       {/* Sidebar (oculto al imprimir) */}
-      <aside className="no-print flex w-60 shrink-0 flex-col border-r border-slate-200 bg-slate-900 text-slate-200">
+      <aside className="no-print flex w-56 shrink-0 flex-col border-r border-slate-200 bg-slate-900 text-slate-200">
         <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-4">
           <img
             src="/logo.png"
@@ -82,8 +102,8 @@ export default function App() {
             }}
           />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-white">{lab.nombre}</p>
-            <p className="truncate text-[11px] text-sky-400">Medio Oficio • Rápido</p>
+            <p className="truncate text-xs font-bold text-white">{lab.nombre}</p>
+            <p className="truncate text-[10px] text-sky-400">Medio Oficio • Rápido</p>
           </div>
         </div>
 
@@ -94,17 +114,11 @@ export default function App() {
             return (
               <button
                 key={item.id}
-                disabled={item.disabled}
-                onClick={() => {
-                  if (item.id === 'registro') setEditingPaciente(null);
-                  setView(item.id);
-                }}
+                onClick={() => setView(item.id)}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? 'bg-sky-600 text-white'
-                    : item.disabled
-                      ? 'text-slate-600 cursor-not-allowed'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -114,50 +128,40 @@ export default function App() {
           })}
         </nav>
 
-        {activePaciente && (
-          <div className="border-t border-slate-800 p-3 text-xs">
-            <span className="block text-[10px] uppercase tracking-wider text-slate-400">Paciente Activo</span>
-            <p className="mt-0.5 truncate font-semibold text-white">
-              {[activePaciente.nombre, activePaciente.apellido].filter(Boolean).join(' ')}
-            </p>
-          </div>
-        )}
+        <div className="border-t border-slate-800 p-3 text-xs">
+          <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+            {activePaciente.id > 0 ? `Paciente #${activePaciente.id}` : 'Nuevo Paciente'}
+          </span>
+          <p className="mt-0.5 truncate font-semibold text-white">
+            {[activePaciente.nombre, activePaciente.apellido].filter(Boolean).join(' ') || 'Sin nombre aún'}
+          </p>
+        </div>
       </aside>
 
       {/* Contenido Principal */}
-      <main className="flex-1 p-6 overflow-x-hidden">
-        {view === 'dashboard' && (
-          <DashboardPage
-            lab={lab}
-            onNewPaciente={() => {
-              setEditingPaciente(null);
-              setView('registro');
-            }}
-            onOpenReportes={() => setView('reportes')}
-            onSelectPaciente={handleOpenPaciente}
-          />
-        )}
-
-        {view === 'registro' && (
-          <RegistroPage
-            lab={lab}
-            editingPaciente={editingPaciente}
-            onSaved={handlePacienteSaved}
-            onCancelEdit={() => setEditingPaciente(null)}
-          />
-        )}
-
-        {view === 'examenes' && activePaciente && (
+      <main className="flex-1 p-5 overflow-x-hidden">
+        {view === 'examenes' && (
           <ExamenesPage
             lab={lab}
             paciente={activePaciente}
             activeExam={activeExam}
             onSelectExam={setActiveExam}
-            onEditPaciente={(p) => {
-              setEditingPaciente(p);
-              setView('registro');
+            onChangePaciente={handleChangePaciente}
+            onPatientPersisted={handlePatientPersisted}
+            onLoadPatientById={loadPatientById}
+            onStartNewPatient={handleStartNewPatient}
+            onExamSaved={() => {
+              if (activePaciente.id > 0) loadPatientById(activePaciente.id);
             }}
-            onExamSaved={() => refreshActivePaciente(activePaciente.id)}
+          />
+        )}
+
+        {view === 'dashboard' && (
+          <DashboardPage
+            lab={lab}
+            onNewPaciente={handleStartNewPatient}
+            onOpenReportes={() => setView('reportes')}
+            onSelectPaciente={handleOpenPaciente}
           />
         )}
 
@@ -165,10 +169,7 @@ export default function App() {
           <ReportesPage
             lab={lab}
             onSelectPaciente={handleOpenPaciente}
-            onEditPaciente={(p) => {
-              setEditingPaciente(p);
-              setView('registro');
-            }}
+            onEditPaciente={(p) => handleOpenPaciente(p, 'orina')}
           />
         )}
 

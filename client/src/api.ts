@@ -55,6 +55,10 @@ export const api = {
   deletePaciente: (id: number) =>
     request<{ ok: boolean }>(`/api/pacientes/${id}`, { method: 'DELETE' }),
 
+  getExamenHistorial: (tipo: ExamType, limit = 100) =>
+    request<{ id: number; codigo: string; nombre: string; apellido: string; apellido_m: string; fecha: string; medico: string }[]>(
+      `/api/examenes/${tipo}/historial?limit=${limit}`
+    ),
   getExamen: (tipo: ExamType, pacienteId: number) =>
     request<Record<string, string> | null>(`/api/examenes/${tipo}/${pacienteId}`),
   saveExamen: (tipo: ExamType, pacienteId: number, data: Record<string, string>) =>

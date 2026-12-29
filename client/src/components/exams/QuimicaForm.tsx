@@ -25,6 +25,7 @@ const QUIMICA_ROWS: QuimRowDef[] = [
   { label: 'Colesterol total', name: 'colesterol', ref: '150 - 200 mg/dl' },
   { label: 'HDL', name: 'hdl', ref: '30 - 70 mg/dl' },
   { label: 'LDL', name: 'ldl', ref: '50 - 140 mg/dl' },
+  { label: 'VLDL - C', name: 'vldl', ref: 'hasta 30 mg/dl' },
   { label: 'Triglicéridos', name: 'trigliceridos', ref: '30 - 150 mg/dl' },
   { label: 'Bilirrubinas:', header: true },
   { label: 'Directa', name: 'bilirrubina_directa', ref: 'hasta 0,2 mg/dl', indent: true },

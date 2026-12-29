@@ -27,7 +27,7 @@ const EXAM_TABLES: Record<string, { table: string; columns: string[] }> = {
     table: 'examen_quimica',
     columns: [
       'glucosa', 'urea', 'creatinina', 'bun', 'acido_urico',
-      'colesterol', 'hdl', 'ldl', 'trigliceridos',
+      'colesterol', 'hdl', 'ldl', 'vldl', 'trigliceridos',
       'bilirrubina_total', 'bilirrubina_directa', 'bilirrubina_indirecta',
       'got', 'gpt', 'fosfatasa_alcalina', 'amilasa',
       'proteinas_totales', 'albumina', 'globulina', 'relacion_ag',
@@ -72,6 +72,27 @@ const EXAM_TABLES: Record<string, { table: string; columns: string[] }> = {
     columns: ['presente', 'paciente_texto'],
   },
 };
+
+examenesRouter.get('/:tipo/historial', (req, res) => {
+  const { tipo } = req.params;
+  const spec = EXAM_TABLES[tipo];
+  if (!spec) {
+    res.status(400).json({ error: `Tipo de examen no válido: ${tipo}` });
+    return;
+  }
+
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+  const rows = db.prepare(`
+    SELECT p.id, p.codigo, p.nombre, p.apellido, p.apellido_m, p.fecha, p.medico
+    FROM ${spec.table} e
+    JOIN pacientes p ON p.id = e.paciente_id
+    WHERE p.activo = 1
+    ORDER BY p.id DESC
+    LIMIT ?
+  `).all(limit);
+
+  res.json(rows);
+});
 
 examenesRouter.get('/:tipo/:pacienteId', (req, res) => {
   const { tipo, pacienteId } = req.params;

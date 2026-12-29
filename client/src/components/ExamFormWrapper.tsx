@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Printer, Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  Printer,
+  CheckCircle2,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  CopyPlus,
+  UserPlus,
+} from 'lucide-react';
 import type { ExamType, LaboratorioConfig, Paciente } from '../types';
 import { api } from '../api';
 import { PrintHeader } from './PrintHeader';
@@ -52,6 +60,20 @@ export function ExamField({
   );
 }
 
+export interface ExamContextBridge {
+  onChangePaciente?: (patch: Partial<Paciente>) => void;
+  onPatientPersisted?: (saved: Paciente) => void;
+  onLoadPatientById?: (id: number) => void;
+  onStartNewPatient?: (keepValues?: boolean) => void;
+  medicos?: string[];
+}
+
+// Puente global ligero para evitar pasar 6 props repetidas a los 10 formularios
+let activeBridge: ExamContextBridge = {};
+export function setExamBridge(bridge: ExamContextBridge) {
+  activeBridge = bridge;
+}
+
 interface WrapperProps {
   tipo: ExamType;
   titulo: string;
@@ -66,6 +88,16 @@ interface WrapperProps {
   }) => ReactNode;
 }
 
+interface HistItem {
+  id: number;
+  codigo: string;
+  nombre: string;
+  apellido: string;
+  apellido_m: string;
+  fecha: string;
+  medico: string;
+}
+
 export function ExamFormWrapper({
   tipo,
   titulo,
@@ -76,14 +108,42 @@ export function ExamFormWrapper({
   children,
 }: WrapperProps) {
   const [values, setValues] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [historial, setHistorial] = useState<HistItem[]>([]);
+  const [keepTemplateNext, setKeepTemplateNext] = useState(false);
 
+  // Cargar historial de exámenes anteriores de este tipo (para las flechas ◀ ▶)
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    api
+      .getExamenHistorial(tipo, 150)
+      .then((rows) => {
+        if (active) setHistorial(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tipo, paciente.id]);
+
+  // Cargar valores del examen cuando cambia paciente o tipo
+  useEffect(() => {
+    let active = true;
     setStatus(null);
+
+    if (paciente.id <= 0) {
+      if (keepTemplateNext) {
+        setKeepTemplateNext(false);
+      } else {
+        setValues({});
+      }
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
     api
       .getExamen(tipo, paciente.id)
       .then((data) => {
@@ -113,16 +173,57 @@ export function ExamFormWrapper({
     setValues((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSave = async (andPrint = false) => {
+  // Navegación con flechas ◀ (más antiguo) / ▶ (más reciente)
+  const currentIdx = historial.findIndex((h) => h.id === paciente.id);
+  const canGoOlder = historial.length > 0 && (currentIdx === -1 ? true : currentIdx < historial.length - 1);
+  const canGoNewer = currentIdx > 0;
+
+  const handleGoOlder = () => {
+    if (!canGoOlder) return;
+    const nextTarget = currentIdx === -1 ? historial[0] : historial[currentIdx + 1];
+    if (nextTarget) activeBridge.onLoadPatientById?.(nextTarget.id);
+  };
+
+  const handleGoNewer = () => {
+    if (!canGoNewer) return;
+    const prevTarget = historial[currentIdx - 1];
+    if (prevTarget) activeBridge.onLoadPatientById?.(prevTarget.id);
+  };
+
+  const handleCopyToNew = () => {
+    setKeepTemplateNext(true);
+    activeBridge.onStartNewPatient?.(true);
+    setStatus({ type: 'ok', msg: 'Resultados copiados. Ingresa el nombre del nuevo paciente y presiona Guardar / Imprimir.' });
+  };
+
+  const handleNewBlank = () => {
+    setKeepTemplateNext(false);
+    setValues({});
+    activeBridge.onStartNewPatient?.(false);
+  };
+
+  // UN SOLO BOTÓN: Guarda/crea paciente + guarda examen + imprime en Medio Oficio
+  const handleSaveAndPrint = async () => {
+    if (!paciente.nombre.trim() || !paciente.apellido.trim()) {
+      setStatus({ type: 'err', msg: 'Ingresa al menos el Nombre y Apellido Paterno del paciente.' });
+      return;
+    }
+
     setSaving(true);
     setStatus(null);
     try {
-      await api.saveExamen(tipo, paciente.id, values);
-      setStatus({ type: 'ok', msg: 'Examen guardado correctamente.' });
-      onSaved?.();
-      if (andPrint) {
-        setTimeout(() => window.print(), 120);
+      let targetPaciente = paciente;
+      if (paciente.id <= 0) {
+        targetPaciente = await api.createPaciente(paciente);
+      } else {
+        targetPaciente = await api.updatePaciente(paciente.id, paciente);
       }
+
+      await api.saveExamen(tipo, targetPaciente.id, values);
+      activeBridge.onPatientPersisted?.(targetPaciente);
+      onSaved?.();
+      setStatus({ type: 'ok', msg: 'Paciente y examen guardados.' });
+      setTimeout(() => window.print(), 140);
     } catch (e) {
       setStatus({ type: 'err', msg: (e as Error).message });
     } finally {
@@ -130,8 +231,14 @@ export function ExamFormWrapper({
     }
   };
 
-  const widthMm = lab.orientacion === 'portrait' ? Math.min(lab.papel_ancho_mm, lab.papel_alto_mm) : Math.max(lab.papel_ancho_mm, lab.papel_alto_mm);
-  const heightMm = lab.orientacion === 'portrait' ? Math.max(lab.papel_ancho_mm, lab.papel_alto_mm) : Math.min(lab.papel_ancho_mm, lab.papel_alto_mm);
+  const widthMm =
+    lab.orientacion === 'portrait'
+      ? Math.min(lab.papel_ancho_mm, lab.papel_alto_mm)
+      : Math.max(lab.papel_ancho_mm, lab.papel_alto_mm);
+  const heightMm =
+    lab.orientacion === 'portrait'
+      ? Math.max(lab.papel_ancho_mm, lab.papel_alto_mm)
+      : Math.min(lab.papel_ancho_mm, lab.papel_alto_mm);
 
   const sheetStyle: React.CSSProperties = {
     ['--paper-width' as string]: `${widthMm}mm`,
@@ -140,13 +247,61 @@ export function ExamFormWrapper({
 
   return (
     <div>
-      {/* Barra de acciones (no se imprime) */}
-      <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-semibold text-slate-800">{titulo}</span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
-            Medio Oficio ({lab.orientacion === 'portrait' ? `${lab.papel_alto_mm}×${lab.papel_ancho_mm}` : `${lab.papel_ancho_mm}×${lab.papel_alto_mm}`} mm)
+      {/* Barra superior de acciones y flechas de historial (no se imprime) */}
+      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+        {/* Flechas para recorrer exámenes anteriores de este tipo */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleGoOlder}
+            disabled={!canGoOlder}
+            title="Ver examen anterior (para copiar/consultar)"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Anterior
+          </button>
+          <button
+            type="button"
+            onClick={handleGoNewer}
+            disabled={!canGoNewer}
+            title="Ver examen más reciente"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+          >
+            Siguiente
+            <ChevronRight className="h-4 w-4" />
+          </button>
+
+          <span className="px-2 text-[11px] text-slate-500">
+            {currentIdx >= 0
+              ? `Histórico ${currentIdx + 1} de ${historial.length}`
+              : `Nuevo (${historial.length} anteriores)`}
           </span>
+
+          {paciente.id > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyToNew}
+              title="Mantiene estos resultados y limpia el nombre para un nuevo paciente"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+            >
+              <CopyPlus className="h-3.5 w-3.5" />
+              Copiar a Nuevo
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleNewBlank}
+            className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
+          >
+            <UserPlus className="h-3.5 w-3.5" />
+            Nuevo Paciente
+          </button>
+        </div>
+
+        {/* Botón único Guardar / Imprimir */}
+        <div className="flex items-center gap-3">
           {status && (
             <span
               className={`inline-flex items-center gap-1 text-xs font-medium ${
@@ -157,25 +312,14 @@ export function ExamFormWrapper({
               {status.msg}
             </span>
           )}
-        </div>
-        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={saving || loading}
-            onClick={() => handleSave(false)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
+            onClick={handleSaveAndPrint}
+            className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
           >
-            <Save className="h-3.5 w-3.5" />
-            {saving ? 'Guardando...' : 'Guardar'}
-          </button>
-          <button
-            type="button"
-            disabled={saving || loading}
-            onClick={() => handleSave(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Guardar e Imprimir (Medio Oficio)
+            <Printer className="h-4 w-4" />
+            {saving ? 'Guardando...' : 'Guardar / Imprimir'}
           </button>
         </div>
       </div>
@@ -191,6 +335,8 @@ export function ExamFormWrapper({
             <PrintHeader
               lab={lab}
               paciente={paciente}
+              onChangePaciente={activeBridge.onChangePaciente}
+              medicos={activeBridge.medicos}
               tituloExamen={titulo}
               hidePatientMeta={hidePatientMeta}
             />

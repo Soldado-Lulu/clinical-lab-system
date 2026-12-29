@@ -147,6 +147,7 @@ export function initSchema(): void {
       colesterol TEXT DEFAULT '',
       hdl TEXT DEFAULT '',
       ldl TEXT DEFAULT '',
+      vldl TEXT DEFAULT '',
       trigliceridos TEXT DEFAULT '',
       bilirrubina_total TEXT DEFAULT '',
       bilirrubina_directa TEXT DEFAULT '',
@@ -271,6 +272,9 @@ export function initSchema(): void {
   const quimCols = db.prepare('PRAGMA table_info(examen_quimica)').all() as { name: string }[];
   if (!quimCols.some((c) => c.name === 'lipasa')) {
     db.exec("ALTER TABLE examen_quimica ADD COLUMN lipasa TEXT DEFAULT ''");
+  }
+  if (!quimCols.some((c) => c.name === 'vldl')) {
+    db.exec("ALTER TABLE examen_quimica ADD COLUMN vldl TEXT DEFAULT ''");
   }
 }
 

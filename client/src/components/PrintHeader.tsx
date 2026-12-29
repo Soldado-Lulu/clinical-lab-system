@@ -3,6 +3,8 @@ import type { LaboratorioConfig, Paciente } from '../types';
 interface Props {
   lab: LaboratorioConfig;
   paciente: Paciente;
+  onChangePaciente?: (patch: Partial<Paciente>) => void;
+  medicos?: string[];
   tituloExamen: string;
   hidePatientMeta?: boolean;
 }
@@ -14,10 +16,19 @@ function formatDate(iso: string): string {
   return iso;
 }
 
-export function PrintHeader({ lab, paciente, tituloExamen, hidePatientMeta = false }: Props) {
+export function PrintHeader({
+  lab,
+  paciente,
+  onChangePaciente,
+  medicos = [],
+  tituloExamen,
+  hidePatientMeta = false,
+}: Props) {
   const nombreCompleto = [paciente.nombre, paciente.apellido, paciente.apellido_m]
     .filter(Boolean)
     .join(' ');
+
+  const editable = Boolean(onChangePaciente);
 
   return (
     <div className="mb-2.5">
@@ -43,41 +54,129 @@ export function PrintHeader({ lab, paciente, tituloExamen, hidePatientMeta = fal
         </div>
       </div>
 
-      {/* Recuadros redondeados de Paciente y Código (fiel a las imágenes) */}
+      {/* Recuadros redondeados de Paciente y Código (editables en pantalla, limpios al imprimir) */}
       {!hidePatientMeta && (
         <div className="mt-1 grid grid-cols-12 gap-2 text-[11px]">
-          <div className="col-span-9 exam-box grid grid-cols-12 gap-x-2 gap-y-0.5 py-1.5">
-            <div className="col-span-8 truncate">
-              <span className="font-semibold text-slate-700">Nombre del paciente: </span>
-              <span className="font-bold text-slate-900 uppercase border-b border-dotted border-slate-500 pb-0.5">
-                {nombreCompleto}
-              </span>
+          <div className="col-span-9 exam-box grid grid-cols-12 gap-x-2 gap-y-1 py-1.5">
+            {/* Nombre completo: inputs separados en pantalla, texto unido al imprimir */}
+            <div className="col-span-8 flex items-center gap-1">
+              <span className="font-semibold text-slate-700 whitespace-nowrap">Paciente:</span>
+              {editable ? (
+                <>
+                  <div className="no-print grid grid-cols-3 gap-1 flex-1">
+                    <input
+                      type="text"
+                      placeholder="Nombre *"
+                      className="exam-input font-bold uppercase"
+                      value={paciente.nombre}
+                      onChange={(e) => onChangePaciente?.({ nombre: e.target.value })}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Ap. Paterno *"
+                      className="exam-input font-bold uppercase"
+                      value={paciente.apellido}
+                      onChange={(e) => onChangePaciente?.({ apellido: e.target.value })}
+                    />
+                    <input
+                      type="text"
+                      placeholder="Ap. Materno"
+                      className="exam-input font-bold uppercase"
+                      value={paciente.apellido_m}
+                      onChange={(e) => onChangePaciente?.({ apellido_m: e.target.value })}
+                    />
+                  </div>
+                  <span className="hidden print:inline font-bold text-slate-900 uppercase border-b border-dotted border-slate-500 pb-0.5 flex-1">
+                    {nombreCompleto || '—'}
+                  </span>
+                </>
+              ) : (
+                <span className="font-bold text-slate-900 uppercase border-b border-dotted border-slate-500 pb-0.5">
+                  {nombreCompleto}
+                </span>
+              )}
             </div>
-            <div className="col-span-4 truncate">
-              <span className="font-semibold text-slate-700">Fecha: </span>
-              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
-                {formatDate(paciente.fecha)}
-              </span>
+
+            {/* Fecha */}
+            <div className="col-span-4 flex items-center gap-1">
+              <span className="font-semibold text-slate-700 whitespace-nowrap">Fecha:</span>
+              {editable ? (
+                <>
+                  <input
+                    type="date"
+                    className="no-print exam-input font-bold text-[10.5px]"
+                    value={paciente.fecha}
+                    onChange={(e) => onChangePaciente?.({ fecha: e.target.value })}
+                  />
+                  <span className="hidden print:inline font-bold text-slate-900">
+                    {formatDate(paciente.fecha)}
+                  </span>
+                </>
+              ) : (
+                <span className="font-bold text-slate-900">{formatDate(paciente.fecha)}</span>
+              )}
             </div>
-            <div className="col-span-8 truncate">
-              <span className="font-semibold text-slate-700">Médico Solicitante: </span>
-              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
-                {paciente.medico || 'Particular'}
-              </span>
+
+            {/* Médico Solicitante */}
+            <div className="col-span-8 flex items-center gap-1">
+              <span className="font-semibold text-slate-700 whitespace-nowrap">Médico:</span>
+              {editable ? (
+                <>
+                  <input
+                    type="text"
+                    list="medicos-header-list"
+                    placeholder="Médico solicitante (o Particular)"
+                    className="no-print exam-input font-semibold"
+                    value={paciente.medico}
+                    onChange={(e) => onChangePaciente?.({ medico: e.target.value })}
+                  />
+                  <datalist id="medicos-header-list">
+                    {medicos.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                  <span className="hidden print:inline font-bold text-slate-900">
+                    {paciente.medico || 'Particular'}
+                  </span>
+                </>
+              ) : (
+                <span className="font-bold text-slate-900">{paciente.medico || 'Particular'}</span>
+              )}
             </div>
-            <div className="col-span-4 truncate">
-              <span className="font-semibold text-slate-700">Edad: </span>
-              <span className="font-bold text-slate-900 border-b border-dotted border-slate-500 pb-0.5">
-                {paciente.edad || '—'}
-              </span>
+
+            {/* Edad */}
+            <div className="col-span-4 flex items-center gap-1">
+              <span className="font-semibold text-slate-700 whitespace-nowrap">Edad:</span>
+              {editable ? (
+                <input
+                  type="text"
+                  placeholder="Ej. 35 años"
+                  className="exam-input font-bold"
+                  value={paciente.edad}
+                  onChange={(e) => onChangePaciente?.({ edad: e.target.value })}
+                />
+              ) : (
+                <span className="font-bold text-slate-900">{paciente.edad || '—'}</span>
+              )}
             </div>
           </div>
 
-          <div className="col-span-3 exam-box flex items-center justify-center">
-            <span className="font-semibold text-slate-700 mr-1.5">Cod.</span>
-            <span className="text-sm font-extrabold text-slate-900">
-              {paciente.codigo || paciente.id}
-            </span>
+          {/* Código */}
+          <div className="col-span-3 exam-box flex flex-col items-center justify-center px-2">
+            <span className="text-[10px] font-semibold text-slate-600">Cod.</span>
+            {editable ? (
+              <input
+                type="text"
+                placeholder="Nº"
+                className="exam-input text-center text-sm font-extrabold text-slate-900"
+                value={paciente.codigo}
+                onChange={(e) => onChangePaciente?.({ codigo: e.target.value })}
+              />
+            ) : (
+              <span className="text-sm font-extrabold text-slate-900">
+                {paciente.codigo || paciente.id}
+              </span>
+            )}
           </div>
         </div>
       )}
