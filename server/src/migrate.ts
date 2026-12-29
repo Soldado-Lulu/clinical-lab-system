@@ -117,18 +117,49 @@ function runMigration() {
     for (const r of hemos) {
       const pid = Number(r.IdPaciente);
       if (!validIds.has(pid)) continue;
-      // Corrección de columnas cruzadas en C# (Hemograma.cs):
-      // textBasofilos guardaba VES 1ra hora, textVCM guardaba VES 2da hora y lblIK guardaba el Índice de Katz en VES1
-      const realVes1 = s(r.Basofilos);
-      const realVes2 = s(r.Vcm);
-      const realIk = s(r.VES1) || s(r.Ik);
+      // Mapeo 100% exacto verificado contra las coordenadas visuales de Hemograma.Designer.cs:
+      // Fórmula Leucocitaria:
+      //   GrupoSanguineo -> mielocitos | Factor -> metamielocitos | Mielocitos -> cayados
+      //   Melamielocitos -> segmentados | Cayados -> linfocitos | Segmentados -> monocitos
+      //   Linfocitos -> eosinofilos | Monocitos -> basofilos
+      // VCM / VES / Grupo y Factor:
+      //   Eosinofilos -> vcm | Basofilos -> ves1 | Vcm -> ves2 | VES1 -> ik
+      //   VES2 -> grupo_sanguineo | Ik -> factor_rh
+      // Coagulograma y Series:
+      //   Inr -> tiempo_protrombina | TiempoProtrombina -> porcentaje_actividad
+      //   SerieRoja -> inr | SerieBlanca -> isi
+      //   Isi -> serie_roja | PorcentajeActividad -> serie_blanca
       insHemo.run(
-        pid, s(r.Eritrocitos), s(r.Leucocitos), s(r.Hemoglobina), s(r.Hematocrito), s(r.Plaquetas),
-        s(r.Reticulocitos), '', s(r.Mielocitos), s(r.Melamielocitos), s(r.Cayados),
-        s(r.Segmentados), s(r.Linfocitos), s(r.Monocitos), s(r.Eosinofilos), '',
-        realVes1, realVes2, realIk, s(r.GrupoSanguineo), s(r.Factor), s(r.TiempoSangria),
-        s(r.TiempoCoagulacion), s(r.TiempoProtrombina), s(r.PorcentajeActividad), s(r.Aptt),
-        s(r.Isi), s(r.Inr), s(r.SerieRoja), s(r.SerieBlanca)
+        pid,
+        s(r.Eritrocitos),          // eritrocitos
+        s(r.Leucocitos),           // leucocitos
+        s(r.Hemoglobina),          // hemoglobina
+        s(r.Hematocrito),          // hematocrito
+        s(r.Plaquetas),            // plaquetas
+        s(r.Reticulocitos),        // reticulocitos
+        s(r.Eosinofilos),          // vcm
+        s(r.GrupoSanguineo),       // mielocitos
+        s(r.Factor),               // metamielocitos
+        s(r.Mielocitos),           // cayados
+        s(r.Melamielocitos),       // segmentados
+        s(r.Cayados),              // linfocitos
+        s(r.Segmentados),          // monocitos
+        s(r.Linfocitos),           // eosinofilos
+        s(r.Monocitos),            // basofilos
+        s(r.Basofilos),            // ves1
+        s(r.Vcm),                  // ves2
+        s(r.VES1),                 // ik
+        s(r.VES2),                 // grupo_sanguineo
+        s(r.Ik),                   // factor_rh
+        s(r.TiempoSangria),        // tiempo_sangria
+        s(r.TiempoCoagulacion),    // tiempo_coagulacion
+        s(r.Inr),                  // tiempo_protrombina
+        s(r.TiempoProtrombina),    // porcentaje_actividad
+        s(r.Aptt),                 // aptt
+        s(r.SerieBlanca),          // isi
+        s(r.SerieRoja),            // inr
+        s(r.Isi),                  // serie_roja
+        s(r.PorcentajeActividad)   // serie_blanca
       );
       cHemo++;
     }
