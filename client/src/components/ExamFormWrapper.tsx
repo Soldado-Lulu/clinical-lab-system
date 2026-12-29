@@ -118,11 +118,11 @@ export function ExamFormWrapper({
 
   // Registrar el nombre original cada vez que se carga un paciente distinto
   useEffect(() => {
-    const full = `${paciente.nombre.trim()} ${paciente.apellido.trim()}`.toLowerCase();
+    const full = `${paciente.nombre.trim()} ${paciente.apellido.trim()} ${paciente.apellido_m.trim()}`.toLowerCase();
     setLoadedIdentity((prev) => (prev.id === paciente.id ? prev : { id: paciente.id, fullName: full }));
-  }, [paciente.id, paciente.nombre, paciente.apellido]);
+  }, [paciente.id, paciente.nombre, paciente.apellido, paciente.apellido_m]);
 
-  const currentFullName = `${paciente.nombre.trim()} ${paciente.apellido.trim()}`.toLowerCase();
+  const currentFullName = `${paciente.nombre.trim()} ${paciente.apellido.trim()} ${paciente.apellido_m.trim()}`.toLowerCase();
   const nameChangedOnExisting =
     paciente.id > 0 && loadedIdentity.id === paciente.id && loadedIdentity.fullName !== '' && loadedIdentity.fullName !== currentFullName;
 
@@ -221,16 +221,9 @@ export function ExamFormWrapper({
       return;
     }
 
-    // Si estaba viendo un paciente existente y cambió el nombre, preguntar si es Paciente Nuevo
-    let createAsNew = paciente.id <= 0;
-    if (nameChangedOnExisting) {
-      const wantsNew = window.confirm(
-        `Cambiaste el nombre del paciente #${paciente.id}.\n\n` +
-          `• Aceptar: Registrar como PACIENTE NUEVO (mantiene intacto al anterior).\n` +
-          `• Cancelar: Corregir/sobrescribir el nombre del paciente #${paciente.id}.`
-      );
-      createAsNew = wantsNew;
-    }
+    // Regla del laboratorio: si es paciente nuevo O si se cambió el nombre de un paciente anterior,
+    // se registra automáticamente como PACIENTE NUEVO (sin sobrescribir al anterior y sin ventanas extra)
+    const createAsNew = paciente.id <= 0 || nameChangedOnExisting;
 
     setSaving(true);
     setStatus(null);
@@ -240,7 +233,7 @@ export function ExamFormWrapper({
         const { id: _ignored, ...rest } = paciente;
         targetPaciente = await api.createPaciente({
           ...rest,
-          fecha: paciente.fecha || new Date().toISOString().slice(0, 10),
+          fecha: nameChangedOnExisting ? new Date().toISOString().slice(0, 10) : (paciente.fecha || new Date().toISOString().slice(0, 10)),
         });
       } else {
         targetPaciente = await api.updatePaciente(paciente.id, paciente);
@@ -249,7 +242,7 @@ export function ExamFormWrapper({
       await api.saveExamen(tipo, targetPaciente.id, values);
       setLoadedIdentity({
         id: targetPaciente.id,
-        fullName: `${targetPaciente.nombre.trim()} ${targetPaciente.apellido.trim()}`.toLowerCase(),
+        fullName: `${targetPaciente.nombre.trim()} ${targetPaciente.apellido.trim()} ${targetPaciente.apellido_m.trim()}`.toLowerCase(),
       });
       activeBridge.onPatientPersisted?.(targetPaciente);
       onSaved?.();
@@ -341,8 +334,8 @@ export function ExamFormWrapper({
         {/* Botones Guardar y Guardar / Imprimir */}
         <div className="flex flex-wrap items-center gap-2">
           {nameChangedOnExisting && (
-            <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900">
-              Nombre modificado (se preguntará si es paciente nuevo)
+            <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+              Se guardará como Paciente Nuevo
             </span>
           )}
           {status && (
