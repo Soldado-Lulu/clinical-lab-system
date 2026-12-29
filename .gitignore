@@ -11,6 +11,7 @@ client/dist/
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/backups/
 *.db
 *.sqlite
 *.sqlite3
