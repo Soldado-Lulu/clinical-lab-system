@@ -22,6 +22,7 @@ export const api = {
 
   getStats: () => request<DashboardStats>('/api/pacientes/stats'),
   getMedicos: () => request<string[]>('/api/pacientes/medicos'),
+  getGestiones: () => request<string[]>('/api/pacientes/gestiones'),
 
   getPacientes: (params: {
     page?: number;
@@ -30,6 +31,8 @@ export const api = {
     q?: string;
     desde?: string;
     hasta?: string;
+    gestion?: string;
+    mes?: string;
   }) => {
     const qs = new URLSearchParams();
     if (params.page) qs.set('page', String(params.page));
@@ -38,6 +41,8 @@ export const api = {
     if (params.q) qs.set('q', params.q);
     if (params.desde) qs.set('desde', params.desde);
     if (params.hasta) qs.set('hasta', params.hasta);
+    if (params.gestion) qs.set('gestion', params.gestion);
+    if (params.mes) qs.set('mes', params.mes);
     return request<PacientesResponse>(`/api/pacientes?${qs.toString()}`);
   },
 

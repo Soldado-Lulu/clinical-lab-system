@@ -18,6 +18,16 @@ pacientesRouter.get('/medicos', (_req, res) => {
   res.json(rows.map((r) => r.medico));
 });
 
+pacientesRouter.get('/gestiones', (_req, res) => {
+  const rows = db.prepare(`
+    SELECT DISTINCT substr(fecha, 1, 4) AS gestion
+    FROM pacientes
+    WHERE activo = 1 AND fecha IS NOT NULL AND length(fecha) >= 4
+    ORDER BY gestion DESC
+  `).all() as { gestion: string }[];
+  res.json(rows.map((r) => r.gestion).filter((g) => /^\d{4}$/.test(g)));
+});
+
 pacientesRouter.get('/stats', (_req, res) => {
   const hoy = new Date().toISOString().slice(0, 10);
   const totales = db.prepare(`
@@ -73,6 +83,8 @@ pacientesRouter.get('/', (req, res) => {
   const q = String(req.query.q || '').trim();
   const desde = String(req.query.desde || '').trim();
   const hasta = String(req.query.hasta || '').trim();
+  const gestion = String(req.query.gestion || '').trim();
+  const mes = String(req.query.mes || '').trim();
 
   const whereParts: string[] = ['p.activo = 1'];
   const params: (string | number)[] = [];
@@ -90,13 +102,26 @@ pacientesRouter.get('/', (req, res) => {
     const like = `%${q}%`;
     params.push(like, like, like, like, like, like);
   }
-  if (desde) {
-    whereParts.push('DATE(p.fecha) >= DATE(?)');
-    params.push(desde);
-  }
-  if (hasta) {
-    whereParts.push('DATE(p.fecha) <= DATE(?)');
-    params.push(hasta);
+  if (desde || hasta) {
+    if (desde) {
+      whereParts.push('p.fecha >= ?');
+      params.push(desde);
+    }
+    if (hasta) {
+      whereParts.push('p.fecha <= ?');
+      params.push(hasta);
+    }
+  } else if (/^\d{4}$/.test(gestion) && /^(0[1-9]|1[0-2])$/.test(mes)) {
+    // Filtro optimizado por índice idx_pacientes_fecha para Gestión + Mes
+    whereParts.push('p.fecha >= ? AND p.fecha <= ?');
+    params.push(`${gestion}-${mes}-01`, `${gestion}-${mes}-31`);
+  } else if (/^\d{4}$/.test(gestion)) {
+    // Filtro optimizado por índice idx_pacientes_fecha para Gestión completa
+    whereParts.push('p.fecha >= ? AND p.fecha <= ?');
+    params.push(`${gestion}-01-01`, `${gestion}-12-31`);
+  } else if (/^(0[1-9]|1[0-2])$/.test(mes)) {
+    whereParts.push("substr(p.fecha, 6, 2) = ?");
+    params.push(mes);
   }
 
   const whereSql = whereParts.join(' AND ');
