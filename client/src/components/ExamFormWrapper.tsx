@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Printer,
+  Save,
   CheckCircle2,
   AlertCircle,
   ChevronLeft,
@@ -113,6 +114,17 @@ export function ExamFormWrapper({
   const [status, setStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [historial, setHistorial] = useState<HistItem[]>([]);
   const [keepTemplateNext, setKeepTemplateNext] = useState(false);
+  const [loadedIdentity, setLoadedIdentity] = useState<{ id: number; fullName: string }>({ id: 0, fullName: '' });
+
+  // Registrar el nombre original cada vez que se carga un paciente distinto
+  useEffect(() => {
+    const full = `${paciente.nombre.trim()} ${paciente.apellido.trim()}`.toLowerCase();
+    setLoadedIdentity((prev) => (prev.id === paciente.id ? prev : { id: paciente.id, fullName: full }));
+  }, [paciente.id, paciente.nombre, paciente.apellido]);
+
+  const currentFullName = `${paciente.nombre.trim()} ${paciente.apellido.trim()}`.toLowerCase();
+  const nameChangedOnExisting =
+    paciente.id > 0 && loadedIdentity.id === paciente.id && loadedIdentity.fullName !== '' && loadedIdentity.fullName !== currentFullName;
 
   // Cargar historial de exámenes anteriores de este tipo (para las flechas ◀ ▶)
   useEffect(() => {
@@ -202,28 +214,54 @@ export function ExamFormWrapper({
     activeBridge.onStartNewPatient?.(false);
   };
 
-  // UN SOLO BOTÓN: Guarda/crea paciente + guarda examen + imprime en Medio Oficio
-  const handleSaveAndPrint = async () => {
+  // Guarda/crea paciente + guarda examen (con opción de imprimir o solo guardar)
+  const handlePersist = async (andPrint: boolean) => {
     if (!paciente.nombre.trim() || !paciente.apellido.trim()) {
       setStatus({ type: 'err', msg: 'Ingresa al menos el Nombre y Apellido Paterno del paciente.' });
       return;
+    }
+
+    // Si estaba viendo un paciente existente y cambió el nombre, preguntar si es Paciente Nuevo
+    let createAsNew = paciente.id <= 0;
+    if (nameChangedOnExisting) {
+      const wantsNew = window.confirm(
+        `Cambiaste el nombre del paciente #${paciente.id}.\n\n` +
+          `• Aceptar: Registrar como PACIENTE NUEVO (mantiene intacto al anterior).\n` +
+          `• Cancelar: Corregir/sobrescribir el nombre del paciente #${paciente.id}.`
+      );
+      createAsNew = wantsNew;
     }
 
     setSaving(true);
     setStatus(null);
     try {
       let targetPaciente = paciente;
-      if (paciente.id <= 0) {
-        targetPaciente = await api.createPaciente(paciente);
+      if (createAsNew) {
+        const { id: _ignored, ...rest } = paciente;
+        targetPaciente = await api.createPaciente({
+          ...rest,
+          fecha: paciente.fecha || new Date().toISOString().slice(0, 10),
+        });
       } else {
         targetPaciente = await api.updatePaciente(paciente.id, paciente);
       }
 
       await api.saveExamen(tipo, targetPaciente.id, values);
+      setLoadedIdentity({
+        id: targetPaciente.id,
+        fullName: `${targetPaciente.nombre.trim()} ${targetPaciente.apellido.trim()}`.toLowerCase(),
+      });
       activeBridge.onPatientPersisted?.(targetPaciente);
       onSaved?.();
-      setStatus({ type: 'ok', msg: 'Paciente y examen guardados.' });
-      setTimeout(() => window.print(), 140);
+      setStatus({
+        type: 'ok',
+        msg: createAsNew
+          ? `Nuevo paciente #${targetPaciente.id} y examen guardados.`
+          : `Paciente #${targetPaciente.id} y examen actualizados.`,
+      });
+      if (andPrint) {
+        setTimeout(() => window.print(), 140);
+      }
     } catch (e) {
       setStatus({ type: 'err', msg: (e as Error).message });
     } finally {
@@ -300,8 +338,13 @@ export function ExamFormWrapper({
           </button>
         </div>
 
-        {/* Botón único Guardar / Imprimir */}
-        <div className="flex items-center gap-3">
+        {/* Botones Guardar y Guardar / Imprimir */}
+        <div className="flex flex-wrap items-center gap-2">
+          {nameChangedOnExisting && (
+            <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900">
+              Nombre modificado (se preguntará si es paciente nuevo)
+            </span>
+          )}
           {status && (
             <span
               className={`inline-flex items-center gap-1 text-xs font-medium ${
@@ -315,7 +358,16 @@ export function ExamFormWrapper({
           <button
             type="button"
             disabled={saving || loading}
-            onClick={handleSaveAndPrint}
+            onClick={() => handlePersist(false)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-slate-900 disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {saving ? 'Guardando...' : 'Solo Guardar'}
+          </button>
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={() => handlePersist(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
           >
             <Printer className="h-4 w-4" />
