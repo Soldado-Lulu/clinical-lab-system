@@ -59,6 +59,12 @@
   background: #f0f9ff;
 }
 
+.rich-exam-box:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
 /* Reglas exactas para impresión en MEDIO OFICIO VERTICAL (165mm x 216mm) */
 @media print {
   @page {

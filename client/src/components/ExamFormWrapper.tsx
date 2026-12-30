@@ -134,6 +134,9 @@ export function ExamFormWrapper({
   const [fieldStyles, setFieldStyles] = useState<Record<string, FieldStyle>>({});
   const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(null);
   const [selectedFieldLabel, setSelectedFieldLabel] = useState<string>('');
+  const [activeRichEl, setActiveRichEl] = useState<HTMLElement | null>(null);
+  const [richFontSize, setRichFontSize] = useState<number>(12);
+  const savedRangeRef = useRef<Range | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const [loading, setLoading] = useState(false);
@@ -236,10 +239,22 @@ export function ExamFormWrapper({
 
   const handleFieldFocus = (e: React.FocusEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') return;
+    const isRich = target.dataset.richExam === 'true';
+    if (!isRich && target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') return;
     const container = bodyRef.current;
     if (!container) return;
 
+    if (isRich) {
+      setActiveRichEl(target);
+      const key = target.dataset.name || 'rich';
+      setSelectedFieldKey(key);
+      const lbl = target.parentElement?.querySelector('label')?.textContent?.replace(/:$/, '').trim();
+      setSelectedFieldLabel(`${lbl || 'Texto enriquecido'} (selección)`);
+      return;
+    }
+
+    setActiveRichEl(null);
+    savedRangeRef.current = null;
     const elements = Array.from(container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'));
     const idx = elements.indexOf(target as HTMLInputElement | HTMLTextAreaElement);
     if (idx === -1) return;
@@ -253,8 +268,74 @@ export function ExamFormWrapper({
     setSelectedFieldLabel(lbl || `Campo #${idx + 1}`);
   };
 
+  const captureRichSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !activeRichEl) return;
+    const range = sel.getRangeAt(0);
+    if (activeRichEl.contains(range.commonAncestorContainer) && !range.collapsed) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  };
+
+  const applyRichCommand = (patch: Partial<FieldStyle>, reset = false) => {
+    if (!activeRichEl) return false;
+    const sel = window.getSelection();
+    if (!sel) return false;
+
+    // Restaurar selección guardada si el foco salió (p. ej. al usar <select> o <input type="color">)
+    if (
+      (sel.rangeCount === 0 || !activeRichEl.contains(sel.getRangeAt(0).commonAncestorContainer) || sel.isCollapsed) &&
+      savedRangeRef.current
+    ) {
+      activeRichEl.focus();
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+    }
+
+    if (sel.rangeCount === 0 || !activeRichEl.contains(sel.getRangeAt(0).commonAncestorContainer) || sel.isCollapsed) {
+      return false;
+    }
+
+    document.execCommand('styleWithCSS', false, 'true');
+
+    if (reset) {
+      document.execCommand('removeFormat', false);
+    } else {
+      if (patch.color) {
+        document.execCommand('foreColor', false, patch.color);
+      }
+      if (patch.bold !== undefined) {
+        document.execCommand('bold', false);
+      }
+      if (patch.fontSize) {
+        const range = sel.getRangeAt(0);
+        const span = document.createElement('span');
+        span.style.fontSize = `${patch.fontSize}px`;
+        const frag = range.extractContents();
+        span.appendChild(frag);
+        range.insertNode(span);
+        const newRange = document.createRange();
+        newRange.selectNodeContents(span);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+      }
+    }
+
+    if (sel.rangeCount > 0) {
+      savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+    }
+    // Disparar input para sincronizar con el estado React del formulario
+    activeRichEl.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+
   const updateSelectedStyle = (patch: Partial<FieldStyle>) => {
     if (!selectedFieldKey) return;
+    if (activeRichEl) {
+      if (patch.fontSize) setRichFontSize(patch.fontSize);
+      applyRichCommand(patch, false);
+      return;
+    }
     setFieldStyles((prev) => ({
       ...prev,
       [selectedFieldKey]: {
@@ -266,6 +347,10 @@ export function ExamFormWrapper({
 
   const resetSelectedStyle = () => {
     if (!selectedFieldKey) return;
+    if (activeRichEl) {
+      applyRichCommand({}, true);
+      return;
+    }
     setFieldStyles((prev) => {
       const next = { ...prev };
       delete next[selectedFieldKey];
@@ -274,7 +359,7 @@ export function ExamFormWrapper({
   };
 
   const currentStyle: FieldStyle = selectedFieldKey ? (fieldStyles[selectedFieldKey] ?? {}) : {};
-  const currentFontSize = currentStyle.fontSize ?? 11;
+  const currentFontSize = activeRichEl ? richFontSize : (currentStyle.fontSize ?? 11);
 
   const setField = (name: string, value: string) => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -486,6 +571,7 @@ export function ExamFormWrapper({
                 key={c.hex}
                 type="button"
                 title={c.label}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => updateSelectedStyle({ color: c.hex })}
                 className={`h-5 w-5 rounded-full border-2 cursor-pointer transition-transform hover:scale-110 ${
                   currentStyle.color === c.hex ? 'border-sky-500 scale-110' : 'border-white shadow-sm'
@@ -495,6 +581,7 @@ export function ExamFormWrapper({
             ))}
             <label
               title="Elegir cualquier color"
+              onMouseDown={captureRichSelection}
               className="ml-1 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 cursor-pointer hover:bg-slate-100"
             >
               Otro
@@ -514,6 +601,7 @@ export function ExamFormWrapper({
             <button
               type="button"
               title="Reducir letra"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => updateSelectedStyle({ fontSize: Math.max(8, currentFontSize - 1) })}
               className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
@@ -521,6 +609,7 @@ export function ExamFormWrapper({
             </button>
             <select
               aria-label="Tamaño de letra"
+              onMouseDown={captureRichSelection}
               value={currentFontSize}
               onChange={(e) => updateSelectedStyle({ fontSize: Number(e.target.value) })}
               className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-semibold text-slate-800"
@@ -537,6 +626,7 @@ export function ExamFormWrapper({
             <button
               type="button"
               title="Aumentar letra"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => updateSelectedStyle({ fontSize: Math.min(32, currentFontSize + 1) })}
               className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 cursor-pointer"
             >
@@ -550,6 +640,7 @@ export function ExamFormWrapper({
           <button
             type="button"
             title="Negrita"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => updateSelectedStyle({ bold: !currentStyle.bold })}
             className={`rounded border px-2 py-1 text-xs font-bold cursor-pointer ${
               currentStyle.bold
@@ -564,6 +655,7 @@ export function ExamFormWrapper({
           <button
             type="button"
             title="Restablecer color y tamaño de este campo"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={resetSelectedStyle}
             className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
           >
@@ -588,7 +680,7 @@ export function ExamFormWrapper({
               tituloExamen={titulo}
               hidePatientMeta={hidePatientMeta}
             />
-            <div ref={bodyRef} onFocusCapture={handleFieldFocus}>
+            <div ref={bodyRef} onFocusCapture={handleFieldFocus} onMouseUpCapture={captureRichSelection} onKeyUpCapture={captureRichSelection}>
               {children({ values, setField, setValues })}
             </div>
             <div className="mt-4 flex items-end justify-between pt-4 text-[10px] text-slate-500">

@@ -1,5 +1,6 @@
 import type { LaboratorioConfig, Paciente } from '../../types';
 import { ExamField, ExamFormWrapper } from '../ExamFormWrapper';
+import { RichExamBox } from '../RichExamBox';
 
 interface Props {
   lab: LaboratorioConfig;
@@ -39,33 +40,33 @@ export function MicroForm({ lab, paciente, onSaved }: Props) {
               <label className="block text-[10px] font-bold uppercase text-emerald-800 mb-0.5">
                 Antibiograma — Sensible a:
               </label>
-              <textarea
-                rows={3}
-                className="exam-textarea"
+              <RichExamBox
+                name="sensibles"
+                minHeight="70px"
                 value={values.sensibles ?? ''}
-                onChange={(e) => setField('sensibles', e.target.value)}
+                onChange={(v) => setField('sensibles', v)}
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-rose-800 mb-0.5">
                 Antibiograma — Resistente a:
               </label>
-              <textarea
-                rows={3}
-                className="exam-textarea"
+              <RichExamBox
+                name="resistentes"
+                minHeight="70px"
                 value={values.resistentes ?? ''}
-                onChange={(e) => setField('resistentes', e.target.value)}
+                onChange={(v) => setField('resistentes', v)}
               />
             </div>
           </div>
 
           <div>
             <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Nota / Observaciones:</label>
-            <textarea
-              rows={2}
-              className="exam-textarea"
+            <RichExamBox
+              name="nota"
+              minHeight="48px"
               value={values.nota ?? ''}
-              onChange={(e) => setField('nota', e.target.value)}
+              onChange={(v) => setField('nota', v)}
             />
           </div>
         </div>

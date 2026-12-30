@@ -1,5 +1,6 @@
 import type { LaboratorioConfig, Paciente } from '../../types';
 import { ExamField, ExamFormWrapper } from '../ExamFormWrapper';
+import { RichExamBox } from '../RichExamBox';
 
 interface Props {
   lab: LaboratorioConfig;
@@ -22,33 +23,36 @@ export function BlancoForm({ lab, paciente, onSaved }: Props) {
               <label className="block text-[10px] font-bold uppercase text-sky-900 mb-1">
                 Análisis / Datos
               </label>
-              <textarea
-                rows={6}
-                className="exam-textarea font-medium"
+              <RichExamBox
+                name="datos"
+                className="font-medium"
+                minHeight="150px"
                 value={values.datos ?? ''}
-                onChange={(e) => setField('datos', e.target.value)}
+                onChange={(v) => setField('datos', v)}
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-sky-900 mb-1">
                 Resultado
               </label>
-              <textarea
-                rows={6}
-                className="exam-textarea font-bold"
+              <RichExamBox
+                name="resultado_paciente"
+                className="font-bold"
+                minHeight="150px"
                 value={values.resultado_paciente ?? ''}
-                onChange={(e) => setField('resultado_paciente', e.target.value)}
+                onChange={(v) => setField('resultado_paciente', v)}
               />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-sky-900 mb-1">
                 Valores de Referencia
               </label>
-              <textarea
-                rows={6}
-                className="exam-textarea text-slate-600"
+              <RichExamBox
+                name="valores_referencia"
+                className="text-slate-600"
+                minHeight="150px"
                 value={values.valores_referencia ?? ''}
-                onChange={(e) => setField('valores_referencia', e.target.value)}
+                onChange={(v) => setField('valores_referencia', v)}
               />
             </div>
           </div>
@@ -57,11 +61,11 @@ export function BlancoForm({ lab, paciente, onSaved }: Props) {
             <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">
               Observaciones / Otros:
             </label>
-            <textarea
-              rows={2}
-              className="exam-textarea"
+            <RichExamBox
+              name="otros"
+              minHeight="52px"
               value={values.otros ?? ''}
-              onChange={(e) => setField('otros', e.target.value)}
+              onChange={(v) => setField('otros', v)}
             />
           </div>
         </div>

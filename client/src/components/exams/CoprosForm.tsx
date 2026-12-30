@@ -1,5 +1,6 @@
 import type { LaboratorioConfig, Paciente } from '../../types';
 import { ExamFormWrapper } from '../ExamFormWrapper';
+import { RichExamBox } from '../RichExamBox';
 
 interface Props {
   lab: LaboratorioConfig;
@@ -42,23 +43,23 @@ export function CoprosForm({ lab, paciente, onSaved }: Props) {
           {/* Recuadro 2: Examen Microscópico */}
           <div className="exam-box py-2.5">
             <h3 className="text-[11px] font-bold text-slate-900 mb-1.5">Exámen Microscópico:</h3>
-            <textarea
-              rows={6}
-              className="exam-textarea leading-relaxed"
+            <RichExamBox
+              name="examen_microscopico"
+              minHeight="110px"
               placeholder="Describir hallazgos microscópicos..."
               value={values.examen_microscopico ?? ''}
-              onChange={(e) => setField('examen_microscopico', e.target.value)}
+              onChange={(v) => setField('examen_microscopico', v)}
             />
           </div>
 
           {/* Observaciones */}
           <div className="pt-1">
             <label className="block text-[11px] font-bold text-slate-900 mb-1">Observaciones:</label>
-            <textarea
-              rows={5}
-              className="exam-textarea leading-relaxed"
+            <RichExamBox
+              name="observaciones"
+              minHeight="90px"
               value={values.observaciones ?? ''}
-              onChange={(e) => setField('observaciones', e.target.value)}
+              onChange={(v) => setField('observaciones', v)}
             />
           </div>
         </div>
