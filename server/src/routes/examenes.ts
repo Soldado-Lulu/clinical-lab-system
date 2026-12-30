@@ -103,8 +103,20 @@ examenesRouter.get('/:tipo/:pacienteId', (req, res) => {
   }
 
   const pid = Number(pacienteId);
-  const row = db.prepare(`SELECT * FROM ${spec.table} WHERE paciente_id = ?`).get(pid);
-  res.json(row ?? null);
+  const row = db.prepare(`SELECT * FROM ${spec.table} WHERE paciente_id = ?`).get(pid) as Record<string, unknown> | undefined;
+  const styleRow = db
+    .prepare('SELECT estilos_json FROM examen_estilos WHERE paciente_id = ? AND tipo = ?')
+    .get(pid, tipo) as { estilos_json: string } | undefined;
+
+  if (!row && !styleRow) {
+    res.json(null);
+    return;
+  }
+
+  res.json({
+    ...(row ?? {}),
+    _estilos: styleRow?.estilos_json ?? '{}',
+  });
 });
 
 examenesRouter.put('/:tipo/:pacienteId', (req, res) => {
@@ -140,6 +152,23 @@ examenesRouter.put('/:tipo/:pacienteId', (req, res) => {
       updated_at = datetime('now', 'localtime')
   `).run(pid, ...values);
 
-  const saved = db.prepare(`SELECT * FROM ${spec.table} WHERE paciente_id = ?`).get(pid);
-  res.json(saved);
+  if (typeof body._estilos === 'string') {
+    db.prepare(`
+      INSERT INTO examen_estilos (paciente_id, tipo, estilos_json)
+      VALUES (?, ?, ?)
+      ON CONFLICT(paciente_id, tipo) DO UPDATE SET
+        estilos_json = excluded.estilos_json,
+        updated_at = datetime('now', 'localtime')
+    `).run(pid, tipo, body._estilos);
+  }
+
+  const saved = db.prepare(`SELECT * FROM ${spec.table} WHERE paciente_id = ?`).get(pid) as Record<string, unknown> | undefined;
+  const styleRow = db
+    .prepare('SELECT estilos_json FROM examen_estilos WHERE paciente_id = ? AND tipo = ?')
+    .get(pid, tipo) as { estilos_json: string } | undefined;
+
+  res.json({
+    ...(saved ?? {}),
+    _estilos: styleRow?.estilos_json ?? '{}',
+  });
 });

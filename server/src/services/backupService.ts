@@ -25,6 +25,7 @@ const DATA_TABLES = [
   'examen_varios',
   'examen_blanco',
   'examen_sobre',
+  'examen_estilos',
 ] as const;
 
 function sanitizeFilename(name: string): string {

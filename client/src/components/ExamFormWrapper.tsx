@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Printer,
   Save,
@@ -8,6 +8,11 @@ import {
   ChevronRight,
   CopyPlus,
   UserPlus,
+  Palette,
+  Bold,
+  RotateCcw,
+  AArrowDown,
+  AArrowUp,
 } from 'lucide-react';
 import type { ExamType, LaboratorioConfig, Paciente } from '../types';
 import { api } from '../api';
@@ -44,6 +49,7 @@ export function ExamField({
       <div className={reference ? 'col-span-3' : 'col-span-7'}>
         <input
           type="text"
+          name={name}
           className={`exam-input ${highlight ? 'font-bold text-sky-900' : ''}`}
           value={values[name] ?? ''}
           onChange={(e) => onChange(name, e.target.value)}
@@ -69,11 +75,27 @@ export interface ExamContextBridge {
   medicos?: string[];
 }
 
-// Puente global ligero para evitar pasar 6 props repetidas a los 10 formularios
 let activeBridge: ExamContextBridge = {};
 export function setExamBridge(bridge: ExamContextBridge) {
   activeBridge = bridge;
 }
+
+interface FieldStyle {
+  color?: string;
+  fontSize?: number;
+  bold?: boolean;
+}
+
+const COLOR_PRESETS = [
+  { hex: '#0f172a', label: 'Negro' },
+  { hex: '#dc2626', label: 'Rojo (Alerta / Positivo)' },
+  { hex: '#1d4ed8', label: 'Azul' },
+  { hex: '#15803d', label: 'Verde' },
+  { hex: '#7e22ce', label: 'Morado' },
+  { hex: '#b45309', label: 'Ámbar' },
+];
+
+const FONT_SIZES = [9, 10, 11, 12, 13, 14, 16, 18, 20, 24];
 
 interface WrapperProps {
   tipo: ExamType;
@@ -109,6 +131,11 @@ export function ExamFormWrapper({
   children,
 }: WrapperProps) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const [fieldStyles, setFieldStyles] = useState<Record<string, FieldStyle>>({});
+  const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(null);
+  const [selectedFieldLabel, setSelectedFieldLabel] = useState<string>('');
+  const bodyRef = useRef<HTMLDivElement>(null);
+
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
@@ -140,16 +167,19 @@ export function ExamFormWrapper({
     };
   }, [tipo, paciente.id]);
 
-  // Cargar valores del examen cuando cambia paciente o tipo
+  // Cargar valores y estilos del examen cuando cambia paciente o tipo
   useEffect(() => {
     let active = true;
     setStatus(null);
+    setSelectedFieldKey(null);
+    setSelectedFieldLabel('');
 
     if (paciente.id <= 0) {
       if (keepTemplateNext) {
         setKeepTemplateNext(false);
       } else {
         setValues({});
+        setFieldStyles({});
       }
       setLoading(false);
       return;
@@ -161,14 +191,22 @@ export function ExamFormWrapper({
       .then((data) => {
         if (!active) return;
         const clean: Record<string, string> = {};
+        let parsedStyles: Record<string, FieldStyle> = {};
         if (data) {
           for (const [k, v] of Object.entries(data)) {
-            if (k !== 'id' && k !== 'paciente_id' && k !== 'updated_at') {
+            if (k === '_estilos' && typeof v === 'string') {
+              try {
+                parsedStyles = JSON.parse(v) as Record<string, FieldStyle>;
+              } catch {
+                parsedStyles = {};
+              }
+            } else if (k !== 'id' && k !== 'paciente_id' && k !== 'updated_at') {
               clean[k] = v ?? '';
             }
           }
         }
         setValues(clean);
+        setFieldStyles(parsedStyles);
       })
       .catch((e: Error) => {
         if (active) setStatus({ type: 'err', msg: e.message });
@@ -180,6 +218,63 @@ export function ExamFormWrapper({
       active = false;
     };
   }, [tipo, paciente.id]);
+
+  // Aplicar estilos personalizados (color, tamaño de letra, negrita) a cada input/textarea del examen
+  useEffect(() => {
+    const container = bodyRef.current;
+    if (!container) return;
+    const elements = container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    elements.forEach((el, idx) => {
+      const key = el.getAttribute('name') || `f_${idx}`;
+      el.dataset.styleKey = key;
+      const st = fieldStyles[key];
+      el.style.color = st?.color || '';
+      el.style.fontSize = st?.fontSize ? `${st.fontSize}px` : '';
+      el.style.fontWeight = st?.bold ? '700' : '';
+    });
+  }, [fieldStyles, loading, tipo, values]);
+
+  const handleFieldFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') return;
+    const container = bodyRef.current;
+    if (!container) return;
+
+    const elements = Array.from(container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea'));
+    const idx = elements.indexOf(target as HTMLInputElement | HTMLTextAreaElement);
+    if (idx === -1) return;
+
+    const key = target.getAttribute('name') || `f_${idx}`;
+    setSelectedFieldKey(key);
+
+    // Buscar etiqueta cercana para mostrar al usuario qué campo está formateando
+    const row = target.closest('.grid') || target.parentElement;
+    const lbl = row?.querySelector('label')?.textContent?.replace(/:$/, '').trim();
+    setSelectedFieldLabel(lbl || `Campo #${idx + 1}`);
+  };
+
+  const updateSelectedStyle = (patch: Partial<FieldStyle>) => {
+    if (!selectedFieldKey) return;
+    setFieldStyles((prev) => ({
+      ...prev,
+      [selectedFieldKey]: {
+        ...(prev[selectedFieldKey] ?? {}),
+        ...patch,
+      },
+    }));
+  };
+
+  const resetSelectedStyle = () => {
+    if (!selectedFieldKey) return;
+    setFieldStyles((prev) => {
+      const next = { ...prev };
+      delete next[selectedFieldKey];
+      return next;
+    });
+  };
+
+  const currentStyle: FieldStyle = selectedFieldKey ? (fieldStyles[selectedFieldKey] ?? {}) : {};
+  const currentFontSize = currentStyle.fontSize ?? 11;
 
   const setField = (name: string, value: string) => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -211,18 +306,17 @@ export function ExamFormWrapper({
   const handleNewBlank = () => {
     setKeepTemplateNext(false);
     setValues({});
+    setFieldStyles({});
     activeBridge.onStartNewPatient?.(false);
   };
 
-  // Guarda/crea paciente + guarda examen (con opción de imprimir o solo guardar)
+  // Guarda/crea paciente + guarda examen + guarda estilos (con opción de imprimir o solo guardar)
   const handlePersist = async (andPrint: boolean) => {
     if (!paciente.nombre.trim() || !paciente.apellido.trim()) {
       setStatus({ type: 'err', msg: 'Ingresa al menos el Nombre y Apellido Paterno del paciente.' });
       return;
     }
 
-    // Regla del laboratorio: si es paciente nuevo O si se cambió el nombre de un paciente anterior,
-    // se registra automáticamente como PACIENTE NUEVO (sin sobrescribir al anterior y sin ventanas extra)
     const createAsNew = paciente.id <= 0 || nameChangedOnExisting;
 
     setSaving(true);
@@ -239,7 +333,10 @@ export function ExamFormWrapper({
         targetPaciente = await api.updatePaciente(paciente.id, paciente);
       }
 
-      await api.saveExamen(tipo, targetPaciente.id, values);
+      await api.saveExamen(tipo, targetPaciente.id, {
+        ...values,
+        _estilos: JSON.stringify(fieldStyles),
+      });
       setLoadedIdentity({
         id: targetPaciente.id,
         fullName: `${targetPaciente.nombre.trim()} ${targetPaciente.apellido.trim()} ${targetPaciente.apellido_m.trim()}`.toLowerCase(),
@@ -279,8 +376,7 @@ export function ExamFormWrapper({
   return (
     <div>
       {/* Barra superior de acciones y flechas de historial (no se imprime) */}
-      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
-        {/* Flechas para recorrer exámenes anteriores de este tipo */}
+      <div className="no-print mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -331,7 +427,6 @@ export function ExamFormWrapper({
           </button>
         </div>
 
-        {/* Botones Guardar y Guardar / Imprimir */}
         <div className="flex flex-wrap items-center gap-2">
           {nameChangedOnExisting && (
             <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
@@ -369,6 +464,114 @@ export function ExamFormWrapper({
         </div>
       </div>
 
+      {/* Barra de Formato de Texto: Color, Tamaño de Letra y Negrita por campo (no se imprime) */}
+      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs">
+        <div className="flex items-center gap-2">
+          <Palette className="h-4 w-4 text-sky-700 shrink-0" />
+          <span className="font-semibold text-slate-700">Formato del campo:</span>
+          {selectedFieldKey ? (
+            <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-900">
+              {selectedFieldLabel}
+            </span>
+          ) : (
+            <span className="text-[11px] text-slate-400">Haz clic en cualquier casilla del examen para cambiar color o tamaño</span>
+          )}
+        </div>
+
+        <div className={`flex flex-wrap items-center gap-2 ${!selectedFieldKey ? 'opacity-40 pointer-events-none' : ''}`}>
+          {/* Colores rápidos */}
+          <div className="flex items-center gap-1">
+            {COLOR_PRESETS.map((c) => (
+              <button
+                key={c.hex}
+                type="button"
+                title={c.label}
+                onClick={() => updateSelectedStyle({ color: c.hex })}
+                className={`h-5 w-5 rounded-full border-2 cursor-pointer transition-transform hover:scale-110 ${
+                  currentStyle.color === c.hex ? 'border-sky-500 scale-110' : 'border-white shadow-sm'
+                }`}
+                style={{ backgroundColor: c.hex }}
+              />
+            ))}
+            <label
+              title="Elegir cualquier color"
+              className="ml-1 inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 cursor-pointer hover:bg-slate-100"
+            >
+              Otro
+              <input
+                type="color"
+                value={currentStyle.color || '#0f172a'}
+                onChange={(e) => updateSelectedStyle({ color: e.target.value })}
+                className="h-4 w-4 cursor-pointer border-0 bg-transparent p-0"
+              />
+            </label>
+          </div>
+
+          <span className="h-4 w-px bg-slate-300" />
+
+          {/* Tamaño de letra */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              title="Reducir letra"
+              onClick={() => updateSelectedStyle({ fontSize: Math.max(8, currentFontSize - 1) })}
+              className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <AArrowDown className="h-3.5 w-3.5" />
+            </button>
+            <select
+              aria-label="Tamaño de letra"
+              value={currentFontSize}
+              onChange={(e) => updateSelectedStyle({ fontSize: Number(e.target.value) })}
+              className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+            >
+              {FONT_SIZES.map((sz) => (
+                <option key={sz} value={sz}>
+                  {sz} px
+                </option>
+              ))}
+              {!FONT_SIZES.includes(currentFontSize) && (
+                <option value={currentFontSize}>{currentFontSize} px</option>
+              )}
+            </select>
+            <button
+              type="button"
+              title="Aumentar letra"
+              onClick={() => updateSelectedStyle({ fontSize: Math.min(32, currentFontSize + 1) })}
+              className="rounded border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <AArrowUp className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <span className="h-4 w-px bg-slate-300" />
+
+          {/* Negrita */}
+          <button
+            type="button"
+            title="Negrita"
+            onClick={() => updateSelectedStyle({ bold: !currentStyle.bold })}
+            className={`rounded border px-2 py-1 text-xs font-bold cursor-pointer ${
+              currentStyle.bold
+                ? 'border-sky-600 bg-sky-600 text-white'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Bold className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Restablecer formato del campo */}
+          <button
+            type="button"
+            title="Restablecer color y tamaño de este campo"
+            onClick={resetSelectedStyle}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
       {/* Hoja imprimible en formato Medio Oficio */}
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
@@ -385,7 +588,9 @@ export function ExamFormWrapper({
               tituloExamen={titulo}
               hidePatientMeta={hidePatientMeta}
             />
-            {children({ values, setField, setValues })}
+            <div ref={bodyRef} onFocusCapture={handleFieldFocus}>
+              {children({ values, setField, setValues })}
+            </div>
             <div className="mt-4 flex items-end justify-between pt-4 text-[10px] text-slate-500">
               <span>Documento generado por {lab.nombre}</span>
               <div className="w-48 border-t border-slate-400 pt-1 text-center font-medium text-slate-700">

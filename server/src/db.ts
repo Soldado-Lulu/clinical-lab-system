@@ -266,6 +266,16 @@ export function initSchema(): void {
       updated_at TEXT DEFAULT (datetime('now', 'localtime')),
       FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE CASCADE
     );
+
+    -- Estilos personalizados por campo (color, tamaño de letra, negrita) para los 10 exámenes
+    CREATE TABLE IF NOT EXISTS examen_estilos (
+      paciente_id INTEGER NOT NULL,
+      tipo TEXT NOT NULL,
+      estilos_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT DEFAULT (datetime('now', 'localtime')),
+      PRIMARY KEY (paciente_id, tipo),
+      FOREIGN KEY (paciente_id) REFERENCES pacientes(id) ON DELETE CASCADE
+    );
   `);
 
   // Migración incremental segura para bases ya existentes
