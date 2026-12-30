@@ -15,6 +15,7 @@ import {
   AArrowUp,
 } from 'lucide-react';
 import type { ExamType, LaboratorioConfig, Paciente } from '../types';
+import type { DraftExamData, ExamDraftMap, FieldStyle } from '../utils/draftStorage';
 import { api } from '../api';
 import { PrintHeader } from './PrintHeader';
 
@@ -69,21 +70,18 @@ export function ExamField({
 
 export interface ExamContextBridge {
   onChangePaciente?: (patch: Partial<Paciente>) => void;
-  onPatientPersisted?: (saved: Paciente) => void;
+  onUpdateExamDraft?: (tipo: ExamType, draft: DraftExamData) => void;
+  onPatientPersisted?: (saved: Paciente, savedExamTypes: ExamType[]) => void;
   onLoadPatientById?: (id: number) => void;
-  onStartNewPatient?: (keepValues?: boolean) => void;
+  onStartNewPatient?: (keepCurrentExamDraft?: boolean) => void;
+  loadedIdentity?: { id: number; fullName: string };
+  examDrafts?: ExamDraftMap;
   medicos?: string[];
 }
 
 let activeBridge: ExamContextBridge = {};
 export function setExamBridge(bridge: ExamContextBridge) {
   activeBridge = bridge;
-}
-
-interface FieldStyle {
-  color?: string;
-  fontSize?: number;
-  bold?: boolean;
 }
 
 const COLOR_PRESETS = [
@@ -130,8 +128,11 @@ export function ExamFormWrapper({
   onSaved,
   children,
 }: WrapperProps) {
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [fieldStyles, setFieldStyles] = useState<Record<string, FieldStyle>>({});
+  const cachedDraft = activeBridge.examDrafts?.[tipo];
+  const loadedIdentity = activeBridge.loadedIdentity ?? { id: 0, fullName: '' };
+
+  const [values, setValuesState] = useState<Record<string, string>>(() => cachedDraft?.values ?? {});
+  const [fieldStyles, setFieldStylesState] = useState<Record<string, FieldStyle>>(() => cachedDraft?.styles ?? {});
   const [selectedFieldKey, setSelectedFieldKey] = useState<string | null>(null);
   const [selectedFieldLabel, setSelectedFieldLabel] = useState<string>('');
   const [activeRichEl, setActiveRichEl] = useState<HTMLElement | null>(null);
@@ -143,18 +144,23 @@ export function ExamFormWrapper({
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
   const [historial, setHistorial] = useState<HistItem[]>([]);
-  const [keepTemplateNext, setKeepTemplateNext] = useState(false);
-  const [loadedIdentity, setLoadedIdentity] = useState<{ id: number; fullName: string }>({ id: 0, fullName: '' });
-
-  // Registrar el nombre original cada vez que se carga un paciente distinto
-  useEffect(() => {
-    const full = `${paciente.nombre.trim()} ${paciente.apellido.trim()} ${paciente.apellido_m.trim()}`.toLowerCase();
-    setLoadedIdentity((prev) => (prev.id === paciente.id ? prev : { id: paciente.id, fullName: full }));
-  }, [paciente.id, paciente.nombre, paciente.apellido, paciente.apellido_m]);
 
   const currentFullName = `${paciente.nombre.trim()} ${paciente.apellido.trim()} ${paciente.apellido_m.trim()}`.toLowerCase();
   const nameChangedOnExisting =
-    paciente.id > 0 && loadedIdentity.id === paciente.id && loadedIdentity.fullName !== '' && loadedIdentity.fullName !== currentFullName;
+    paciente.id > 0 &&
+    loadedIdentity.id === paciente.id &&
+    loadedIdentity.fullName !== '' &&
+    loadedIdentity.fullName !== currentFullName;
+
+  // Si se cambió el nombre de un paciente anterior, asegurar que los valores actuales de este examen queden en caché
+  useEffect(() => {
+    if (nameChangedOnExisting && !activeBridge.examDrafts?.[tipo]) {
+      const hasAnyVal = Object.values(values).some((v) => v && v.trim() !== '');
+      if (hasAnyVal) {
+        activeBridge.onUpdateExamDraft?.(tipo, { values, styles: fieldStyles, dirty: true });
+      }
+    }
+  }, [nameChangedOnExisting, tipo]);
 
   // Cargar historial de exámenes anteriores de este tipo (para las flechas ◀ ▶)
   useEffect(() => {
@@ -170,20 +176,27 @@ export function ExamFormWrapper({
     };
   }, [tipo, paciente.id]);
 
-  // Cargar valores y estilos del examen cuando cambia paciente o tipo
+  // Cargar valores y estilos: primero desde caché local; solo consulta BD si es paciente existente sin caché y sin cambio de nombre
   useEffect(() => {
     let active = true;
     setStatus(null);
     setSelectedFieldKey(null);
     setSelectedFieldLabel('');
+    setActiveRichEl(null);
+    savedRangeRef.current = null;
 
-    if (paciente.id <= 0) {
-      if (keepTemplateNext) {
-        setKeepTemplateNext(false);
-      } else {
-        setValues({});
-        setFieldStyles({});
-      }
+    const existingDraft = activeBridge.examDrafts?.[tipo];
+    if (existingDraft) {
+      setValuesState(existingDraft.values);
+      setFieldStylesState(existingDraft.styles);
+      setLoading(false);
+      return;
+    }
+
+    // Si es paciente nuevo O ya se le cambió el nombre a un paciente anterior, NO traer exámenes viejos de la otra persona
+    if (paciente.id <= 0 || nameChangedOnExisting) {
+      setValuesState({});
+      setFieldStylesState({});
       setLoading(false);
       return;
     }
@@ -208,8 +221,8 @@ export function ExamFormWrapper({
             }
           }
         }
-        setValues(clean);
-        setFieldStyles(parsedStyles);
+        setValuesState(clean);
+        setFieldStylesState(parsedStyles);
       })
       .catch((e: Error) => {
         if (active) setStatus({ type: 'err', msg: e.message });
@@ -221,6 +234,27 @@ export function ExamFormWrapper({
       active = false;
     };
   }, [tipo, paciente.id]);
+
+  // Sincronizar cualquier edición de valores con el caché global (localStorage)
+  const setValues: React.Dispatch<React.SetStateAction<Record<string, string>>> = (updater) => {
+    setValuesState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      activeBridge.onUpdateExamDraft?.(tipo, { values: next, styles: fieldStyles, dirty: true });
+      return next;
+    });
+  };
+
+  const setField = (name: string, value: string) => {
+    setValues((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const updateFieldStyles = (updater: (prev: Record<string, FieldStyle>) => Record<string, FieldStyle>) => {
+    setFieldStylesState((prev) => {
+      const next = updater(prev);
+      activeBridge.onUpdateExamDraft?.(tipo, { values, styles: next, dirty: true });
+      return next;
+    });
+  };
 
   // Aplicar estilos personalizados (color, tamaño de letra, negrita) a cada input/textarea del examen
   useEffect(() => {
@@ -262,7 +296,6 @@ export function ExamFormWrapper({
     const key = target.getAttribute('name') || `f_${idx}`;
     setSelectedFieldKey(key);
 
-    // Buscar etiqueta cercana para mostrar al usuario qué campo está formateando
     const row = target.closest('.grid') || target.parentElement;
     const lbl = row?.querySelector('label')?.textContent?.replace(/:$/, '').trim();
     setSelectedFieldLabel(lbl || `Campo #${idx + 1}`);
@@ -282,7 +315,6 @@ export function ExamFormWrapper({
     const sel = window.getSelection();
     if (!sel) return false;
 
-    // Restaurar selección guardada si el foco salió (p. ej. al usar <select> o <input type="color">)
     if (
       (sel.rangeCount === 0 || !activeRichEl.contains(sel.getRangeAt(0).commonAncestorContainer) || sel.isCollapsed) &&
       savedRangeRef.current
@@ -324,7 +356,6 @@ export function ExamFormWrapper({
     if (sel.rangeCount > 0) {
       savedRangeRef.current = sel.getRangeAt(0).cloneRange();
     }
-    // Disparar input para sincronizar con el estado React del formulario
     activeRichEl.dispatchEvent(new Event('input', { bubbles: true }));
     return true;
   };
@@ -336,7 +367,7 @@ export function ExamFormWrapper({
       applyRichCommand(patch, false);
       return;
     }
-    setFieldStyles((prev) => ({
+    updateFieldStyles((prev) => ({
       ...prev,
       [selectedFieldKey]: {
         ...(prev[selectedFieldKey] ?? {}),
@@ -351,7 +382,7 @@ export function ExamFormWrapper({
       applyRichCommand({}, true);
       return;
     }
-    setFieldStyles((prev) => {
+    updateFieldStyles((prev) => {
       const next = { ...prev };
       delete next[selectedFieldKey];
       return next;
@@ -360,10 +391,6 @@ export function ExamFormWrapper({
 
   const currentStyle: FieldStyle = selectedFieldKey ? (fieldStyles[selectedFieldKey] ?? {}) : {};
   const currentFontSize = activeRichEl ? richFontSize : (currentStyle.fontSize ?? 11);
-
-  const setField = (name: string, value: string) => {
-    setValues((prev) => ({ ...prev, [name]: value }));
-  };
 
   // Navegación con flechas ◀ (más antiguo) / ▶ (más reciente)
   const currentIdx = historial.findIndex((h) => h.id === paciente.id);
@@ -383,19 +410,18 @@ export function ExamFormWrapper({
   };
 
   const handleCopyToNew = () => {
-    setKeepTemplateNext(true);
+    activeBridge.onUpdateExamDraft?.(tipo, { values, styles: fieldStyles, dirty: true });
     activeBridge.onStartNewPatient?.(true);
-    setStatus({ type: 'ok', msg: 'Resultados copiados. Ingresa el nombre del nuevo paciente y presiona Guardar / Imprimir.' });
+    setStatus({ type: 'ok', msg: 'Resultados copiados en caché. Ingresa el nombre del nuevo paciente.' });
   };
 
   const handleNewBlank = () => {
-    setKeepTemplateNext(false);
-    setValues({});
-    setFieldStyles({});
+    setValuesState({});
+    setFieldStylesState({});
     activeBridge.onStartNewPatient?.(false);
   };
 
-  // Guarda/crea paciente + guarda examen + guarda estilos (con opción de imprimir o solo guardar)
+  // Guarda/crea paciente + guarda el examen actual Y todos los demás exámenes en caché de este paciente
   const handlePersist = async (andPrint: boolean) => {
     if (!paciente.nombre.trim() || !paciente.apellido.trim()) {
       setStatus({ type: 'err', msg: 'Ingresa al menos el Nombre y Apellido Paterno del paciente.' });
@@ -412,27 +438,44 @@ export function ExamFormWrapper({
         const { id: _ignored, ...rest } = paciente;
         targetPaciente = await api.createPaciente({
           ...rest,
-          fecha: nameChangedOnExisting ? new Date().toISOString().slice(0, 10) : (paciente.fecha || new Date().toISOString().slice(0, 10)),
+          fecha: nameChangedOnExisting
+            ? new Date().toISOString().slice(0, 10)
+            : paciente.fecha || new Date().toISOString().slice(0, 10),
         });
       } else {
         targetPaciente = await api.updatePaciente(paciente.id, paciente);
       }
 
-      await api.saveExamen(tipo, targetPaciente.id, {
-        ...values,
-        _estilos: JSON.stringify(fieldStyles),
-      });
-      setLoadedIdentity({
-        id: targetPaciente.id,
-        fullName: `${targetPaciente.nombre.trim()} ${targetPaciente.apellido.trim()} ${targetPaciente.apellido_m.trim()}`.toLowerCase(),
-      });
-      activeBridge.onPatientPersisted?.(targetPaciente);
+      // Reunir el examen actual + cualquier otro examen con borrador dirty en caché
+      const toSave = new Map<ExamType, { values: Record<string, string>; styles: Record<string, FieldStyle> }>();
+      toSave.set(tipo, { values, styles: fieldStyles });
+
+      const allDrafts = activeBridge.examDrafts ?? {};
+      for (const [examKey, draft] of Object.entries(allDrafts) as [ExamType, DraftExamData | undefined][]) {
+        if (draft && draft.dirty && examKey !== tipo) {
+          toSave.set(examKey, { values: draft.values, styles: draft.styles });
+        }
+      }
+
+      await Promise.all(
+        Array.from(toSave.entries()).map(([examKey, payload]) =>
+          api.saveExamen(examKey, targetPaciente.id, {
+            ...payload.values,
+            _estilos: JSON.stringify(payload.styles),
+          })
+        )
+      );
+
+      const savedTypes = Array.from(toSave.keys());
+      activeBridge.onPatientPersisted?.(targetPaciente, savedTypes);
       onSaved?.();
+
+      const extraMsg = savedTypes.length > 1 ? ` (${savedTypes.length} exámenes guardados)` : '';
       setStatus({
         type: 'ok',
         msg: createAsNew
-          ? `Nuevo paciente #${targetPaciente.id} y examen guardados.`
-          : `Paciente #${targetPaciente.id} y examen actualizados.`,
+          ? `Nuevo paciente #${targetPaciente.id} guardado${extraMsg}.`
+          : `Paciente #${targetPaciente.id} actualizado${extraMsg}.`,
       });
       if (andPrint) {
         setTimeout(() => window.print(), 140);
@@ -494,7 +537,7 @@ export function ExamFormWrapper({
             <button
               type="button"
               onClick={handleCopyToNew}
-              title="Mantiene estos resultados y limpia el nombre para un nuevo paciente"
+              title="Mantiene estos resultados en caché y limpia el nombre para un nuevo paciente"
               className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
             >
               <CopyPlus className="h-3.5 w-3.5" />
@@ -505,6 +548,7 @@ export function ExamFormWrapper({
           <button
             type="button"
             onClick={handleNewBlank}
+            title="Limpia la caché y empieza un paciente completamente nuevo"
             className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
           >
             <UserPlus className="h-3.5 w-3.5" />
@@ -549,7 +593,7 @@ export function ExamFormWrapper({
         </div>
       </div>
 
-      {/* Barra de Formato de Texto: Color, Tamaño de Letra y Negrita por campo (no se imprime) */}
+      {/* Barra de Formato de Texto: Color, Tamaño de Letra y Negrita (no se imprime) */}
       <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs">
         <div className="flex items-center gap-2">
           <Palette className="h-4 w-4 text-sky-700 shrink-0" />
@@ -559,12 +603,13 @@ export function ExamFormWrapper({
               {selectedFieldLabel}
             </span>
           ) : (
-            <span className="text-[11px] text-slate-400">Haz clic en cualquier casilla del examen para cambiar color o tamaño</span>
+            <span className="text-[11px] text-slate-400">
+              Haz clic o selecciona texto en cualquier casilla del examen
+            </span>
           )}
         </div>
 
         <div className={`flex flex-wrap items-center gap-2 ${!selectedFieldKey ? 'opacity-40 pointer-events-none' : ''}`}>
-          {/* Colores rápidos */}
           <div className="flex items-center gap-1">
             {COLOR_PRESETS.map((c) => (
               <button
@@ -596,7 +641,6 @@ export function ExamFormWrapper({
 
           <span className="h-4 w-px bg-slate-300" />
 
-          {/* Tamaño de letra */}
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -636,7 +680,6 @@ export function ExamFormWrapper({
 
           <span className="h-4 w-px bg-slate-300" />
 
-          {/* Negrita */}
           <button
             type="button"
             title="Negrita"
@@ -651,10 +694,9 @@ export function ExamFormWrapper({
             <Bold className="h-3.5 w-3.5" />
           </button>
 
-          {/* Restablecer formato del campo */}
           <button
             type="button"
-            title="Restablecer color y tamaño de este campo"
+            title="Restablecer color y tamaño"
             onMouseDown={(e) => e.preventDefault()}
             onClick={resetSelectedStyle}
             className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
@@ -680,7 +722,12 @@ export function ExamFormWrapper({
               tituloExamen={titulo}
               hidePatientMeta={hidePatientMeta}
             />
-            <div ref={bodyRef} onFocusCapture={handleFieldFocus} onMouseUpCapture={captureRichSelection} onKeyUpCapture={captureRichSelection}>
+            <div
+              ref={bodyRef}
+              onFocusCapture={handleFieldFocus}
+              onMouseUpCapture={captureRichSelection}
+              onKeyUpCapture={captureRichSelection}
+            >
               {children({ values, setField, setValues })}
             </div>
             <div className="mt-4 flex items-end justify-between pt-4 text-[10px] text-slate-500">
